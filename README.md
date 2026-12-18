@@ -2,6 +2,10 @@
 
 **Smart. Connected. Sustainable.**
 
+**Live demo:** [ecopath-kalyan.onrender.com](https://ecopath-kalyan.onrender.com)
+
+Open the link and choose Student, Parent, Driver or Admin. No sign-in is needed. The free Render service can take up to a minute to wake after a quiet period. Refreshing the page keeps the open portal and page.
+
 The existing Windows bundle and workspace keep their EcoRoute filenames for compatibility.
 
 B. K. Birla College transport demo, Kalyan, Maharashtra. The campus location is approximate. The 160 fictional students, 38 pickup points and 10 buses are simulated. Do not use as an official college schedule.
@@ -109,6 +113,8 @@ The active dispatch snapshot uses private database tables from migration 005. Th
 The synthetic fleet has six 25-seat buses and four 20-seat buses. Planning holds back one seat per bus. The bundled 160-rider example uses seven buses with 170 physical seats, giving 94.1% overall occupancy. Attendance, maintenance and timing constraints can change these results. The original comparison remains visible after applying a plan.
 
 ### Render hackathon demo
+
+The live deployment is at https://ecopath-kalyan.onrender.com. The API health check is at https://ecopath-kalyan.onrender.com/api/v1/health. Auto-deploy is off. After merging to main, open the service in the Render dashboard and choose **Manual Deploy → Deploy latest commit**. The keep-awake GitHub workflow pings the health check every 10 minutes to reduce cold starts.
 
 [Deploy the Blueprint](https://dashboard.render.com/blueprint/new?repo=https://github.com/adityaraj3532/EcoPath) from main. Use a fresh Render PostgreSQL database. The web service serves the committed React bundle and FastAPI on the Render-assigned port. Render injects the private database URL. Startup creates the two demo tables and /api/v1/health checks both. Open the web service URL without a standalone query parameter. Deploy new commits manually after rebuilding EcoRoute.html.
 
