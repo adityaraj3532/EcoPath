@@ -1,0 +1,64 @@
+@import "tailwindcss";
+body {
+  font-family: "Manrope Variable", sans-serif;
+  color: #103e34;
+}
+form,
+article {
+  animation: enter 0.55s ease-out;
+}
+small {
+  @apply uppercase text-xs font-extrabold tracking-widest text-emerald-700;
+}
+h1 {
+  @apply text-4xl sm:text-[42px] font-extrabold tracking-tight mt-3 mb-2;
+}
+label {
+  @apply font-bold text-sm;
+}
+.field {
+  @apply flex items-center gap-3 bg-white border border-gray-200 rounded-xl px-4 mt-2 mb-6 text-gray-400 focus-within:border-emerald-600;
+}
+.field svg {
+  width: 18px;
+}
+input {
+  @apply flex-1 min-w-0 py-4 outline-none text-sm text-gray-900;
+}
+button {
+  cursor: pointer;
+}
+.primary {
+  @apply rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white w-full flex items-center justify-center gap-3 font-bold py-4 transition hover:-translate-y-0.5 disabled:opacity-60;
+}
+.secondary {
+  @apply border border-emerald-800/25 text-emerald-800 bg-white hover:bg-emerald-50;
+}
+.cloud {
+  animation: drift 12s alternate infinite ease-in-out;
+}
+.bus {
+  animation: ride 3s alternate infinite ease-in-out;
+}
+@keyframes enter {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+}
+@keyframes drift {
+  to {
+    transform: translateX(50px);
+  }
+}
+@keyframes ride {
+  to {
+    transform: translate(-24px, 2px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
