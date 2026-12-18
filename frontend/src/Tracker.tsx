@@ -1,3 +1,4 @@
+import { Streets } from "./Streets";
 import "leaflet/dist/leaflet.css";
 import type { Route as Schedule } from "./planning";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -23,14 +24,13 @@ import {
   MapContainer,
   Marker,
   Polyline,
-  TileLayer,
   Tooltip,
   useMap,
   Circle,
 } from "react-leaflet";
 import { createPortal } from "react-dom";
 import L from "leaflet";
-import { offline, type BusInfo, type RouteStop, type State } from "./dispatch";
+import { type BusInfo, type RouteStop, type State } from "./dispatch";
 import { roads, replay, legs, minute, clock } from "./planning";
 import { ThemeButton } from "./Theme";
 
@@ -217,7 +217,7 @@ function Tracker({
   const [map, setMap] = useState<L.Map | null>(null);
   const [focus, setFocus] = useState<number | null>(null);
   const [follow, setFollow] = useState(false);
-  const [tiles, setTiles] = useState(offline ? "offline" : "loading");
+  const [failed, setFailed] = useState(false);
   const [now, setNow] = useState(Date.now);
   const [paths] = useState(() => geometry(route.map((o) => o.id)));
   const [points] = useState(() => paths.flatMap((x) => x.path));
@@ -416,17 +416,7 @@ function Tracker({
             follow={follow}
             stopFollow={stopFollow}
           />
-          {!offline && (
-            <TileLayer
-              url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
-              attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-              eventHandlers={{
-                tileload: () => setTiles("ready"),
-                tileerror: () =>
-                  setTiles((v) => (v === "ready" ? v : "failed")),
-              }}
-            />
-          )}
+          <Streets onFallback={setFailed} />
           {paths.map(({ path }, i) => (
             <Polyline
               key={"halo" + i}
@@ -547,13 +537,9 @@ function Tracker({
           {demo && <Scrubber demo={demo} />}
         </div>
       </div>
-      {(tiles === "offline" ||
-        tiles === "failed" ||
-        paths.some((p) => p.direct)) && (
+      {(failed || paths.some((p) => p.direct)) && (
         <span className="trackNote">
-          {tiles === "offline" || tiles === "failed"
-            ? "Street tiles unavailable. "
-            : ""}
+          {failed ? "Showing saved roads only. " : ""}
           {paths.some((p) => p.direct)
             ? "Dashed lines connect stops without road data."
             : ""}

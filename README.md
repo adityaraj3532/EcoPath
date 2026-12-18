@@ -15,7 +15,7 @@ git pull --ff-only origin main
 Start-Process .\EcoRoute.html
 ```
 
-The standalone file includes the frontend, a road matrix, cached route geometry and a previously solved plan. Browser storage, downloads and local HTML access depend on device policy. No npm or Python needed. For the full solver run the following from the repository root with Python 3.12.
+The standalone file includes the frontend, a road matrix, cached route geometry and a previously solved plan. Browser storage, downloads and local HTML access depend on device policy. No npm or Python needed. Street maps load from OpenStreetMap over the internet, including when opening the HTML file directly. If tiles are unavailable, the map shows only the saved Noida road segments. For the full solver run the following from the repository root with Python 3.12.
 
 ```powershell
 python -m venv .venv
