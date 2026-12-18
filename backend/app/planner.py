@@ -36,7 +36,32 @@ class Scenario(BaseModel):
 BUFFER = 5
 
 
+# Plans already solved, keyed by their scenario. data/plans.json ships plans
+# for the demo's everyday scenarios, so opening a portal on a slow host does
+# not wait for the solver; other results are remembered while the server runs.
+PLANS_FILE = Path(__file__).resolve().parents[2] / "data/plans.json"
+plans: dict[str, list] = (
+    json.loads(PLANS_FILE.read_text()) if PLANS_FILE.exists() else {}
+)
+KEEP = 512
+
+
+def key(s: Scenario) -> str:
+    return json.dumps(s.model_dump(), sort_keys=True, separators=(",", ":"))
+
+
 def solve(s: Scenario):
+    known = plans.get(key(s))
+    if known is not None:
+        return json.loads(json.dumps(known))
+    plan = solve_now(s)
+    if len(plans) >= KEEP:
+        plans.pop(next(iter(plans)))
+    plans[key(s)] = json.loads(json.dumps(plan))
+    return plan
+
+
+def solve_now(s: Scenario):
     if any(not 0 <= n <= 100 for n in s.demand + s.seats) or any(
         not 405 <= n <= 485 for n in s.times
     ):

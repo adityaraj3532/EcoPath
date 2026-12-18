@@ -6,7 +6,7 @@ import {
   BusFront,
   ArrowLeft,
 } from "lucide-react";
-import {offline, setSchoolToken, type Role} from "./dispatch";
+import {offline, setSchoolToken, warmDemo, type Role} from "./dispatch";
 import { Family, demoPortal } from "./Portals";
 import { initial, validate, type Admin, type Records } from "./records";
 import { Dashboard } from "./Dashboard";
@@ -79,6 +79,12 @@ function App() {
   const [show, toggle] = useState(false);
   const [error, warn] = useState("");
   const [busy, loading] = useState(false);
+  // While the demo account chooser shows, open today's session and portal
+  // links in the background so a click opens the portal straight away.
+  useEffect(() => {
+    if (secure === false && !offline && !role && !token && !demo)
+      warmDemo().catch(() => {});
+  }, [secure, role, token, demo]);
   // Demo role switcher in the top bar: jump between the four portals.
   async function switchRole(next: Role) {
     warn("");

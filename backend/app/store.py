@@ -4,6 +4,7 @@ import json
 import os
 import sqlite3
 from contextlib import contextmanager
+from threading import Lock
 from time import time
 
 from fastapi import HTTPException
@@ -90,20 +91,54 @@ def school_mode():
     return os.getenv("ECOPATH_MODE", "demo") == "school"
 
 
+# Idle PostgreSQL connections kept for reuse. Opening one costs a network
+# round trip and TLS handshake, which made every portal request slow on a
+# hosted database. Each request still runs in its own transaction.
+idle: list = []
+idle_lock = Lock()
+KEEP, FRESH = 4, 240  # connections kept, seconds a connection may sit idle
+
+
+def connect(url):
+    import psycopg
+    with idle_lock:
+        while idle:
+            conn, since = idle.pop()
+            if not conn.closed and time() - since < FRESH:
+                return conn
+            conn.close()
+    return psycopg.connect(url, connect_timeout=6, prepare_threshold=None)
+
+
+def release(conn):
+    from psycopg.pq import TransactionStatus
+    reusable = not conn.closed and conn.info.transaction_status == TransactionStatus.IDLE
+    with idle_lock:
+        if reusable and len(idle) < KEEP:
+            idle.append((conn, time()))
+            return
+    conn.close()
+
+
 @contextmanager
 def database():
     url = os.getenv("DATABASE_URL")
     if school_mode() and not url:
         raise RuntimeError("School mode requires PostgreSQL")
     if url:
-        import psycopg
-        conn = psycopg.connect(url, connect_timeout=6, prepare_threshold=None)
+        conn = connect(url)
+        try:
+            conn.execute("SET LOCAL search_path TO ecopath_private, pg_catalog")
+        except Exception:
+            # The server dropped this idle connection: start a fresh one.
+            conn.close()
+            import psycopg
+            conn = psycopg.connect(url, connect_timeout=6, prepare_threshold=None)
+            conn.execute("SET LOCAL search_path TO ecopath_private, pg_catalog")
     else:
         conn = sqlite3.connect(os.getenv("ECOPATH_SQLITE", "ecopath.sqlite3"), timeout=30)
     try:
-        if url:
-            conn.execute("SET LOCAL search_path TO ecopath_private, pg_catalog")
-        else:
+        if not url:
             conn.execute("PRAGMA foreign_keys=ON")
             conn.execute("BEGIN IMMEDIATE")
             conn.execute("CREATE TABLE IF NOT EXISTS dispatch(owner TEXT PRIMARY KEY,school_id TEXT UNIQUE,"
@@ -114,7 +149,13 @@ def database():
         yield Store(conn, bool(url))
         conn.commit()
     except Exception:
-        conn.rollback()
+        try:
+            conn.rollback()
+        except Exception:
+            conn.close()
         raise
     finally:
-        conn.close()
+        if url:
+            release(conn)
+        else:
+            conn.close()
