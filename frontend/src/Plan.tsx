@@ -17,6 +17,8 @@ import {
   load,
   leanWithin,
   span,
+  SCHOOL,
+  BUFFER,
   combine,
   used,
   perBus,
@@ -29,8 +31,8 @@ import {
   type Route,
 } from "./planning";
 import { reg, type Records } from "./records";
-import { useLive } from "./Portals";
-import { WINDOW } from "./dispatch";
+import { useLive, liveKey } from "./Portals";
+import { WINDOW, dispatch } from "./dispatch";
 import { Download, Play, Pause, RefreshCw, Search, UserX } from "lucide-react";
 type Point = [number, number];
 function point(n: number): Point {
@@ -257,6 +259,8 @@ export function Planner({
   const raw = {
     ...usual,
     window: WINDOW,
+    // The server parks the least fuel-efficient buses first.
+    mileage: data.buses.map((b) => b.mileage),
     demand: roads.ids
       .slice(1)
       .map(
@@ -285,7 +289,7 @@ export function Planner({
     after = valid && summary(valid.plan, data);
   const people = s.demand.reduce((a, n) => a + n, 0),
     usualPeople = usual.demand.reduce((a, n) => a + n, 0);
-  function applyPlan() {
+  async function applyPlan() {
     if (
       !valid ||
       // Plans may have widened the pickup window when 15 minutes did not fit.
@@ -317,6 +321,37 @@ export function Planner({
         stop.time = clock(t);
       }),
     );
+    // Send the schedule to today's live session first, so students, parents
+    // and drivers see their new bus, stop and time in their portals.
+    let shared = "";
+    if (live?.published && live.pupils) {
+      const moves: [number, number][] = [];
+      if (merged)
+        live.pupils.forEach((p) => {
+          const n = roads.ids.indexOf(p.stop);
+          if (n > 0 && merged.into[n - 1] !== n)
+            moves.push([p.id, roads.ids[merged.into[n - 1]]]);
+        });
+      try {
+        await dispatch(liveKey(), {
+          action: "adopt",
+          plan: valid.plan,
+          moves,
+          down,
+          version: live.version,
+        });
+        shared =
+          " Every student, parent and driver portal now shows the new bus, stop and time.";
+      } catch (e) {
+        M(
+          "Not applied: " +
+            String(e).replace("Error: ", "") +
+            ". The portals keep the current schedule.",
+        );
+        N("");
+        return;
+      }
+    }
     const error = save(next);
     if (!error) {
       A(true);
@@ -324,7 +359,7 @@ export function Planner({
       Again((n) => n + 1);
     }
     M(error);
-    N(error ? "" : "Assignments updated. Review the new schedule under Routes.");
+    N(error ? "" : "Assignments updated." + shared + " Review the new schedule under Routes.");
   }
   // Admin edits clear the last confirmation; the automatic re-plan does not.
   const change = (next: typeof tomorrow) => {
@@ -367,7 +402,7 @@ export function Planner({
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify(next),
-              signal: AbortSignal.timeout(10000),
+              signal: AbortSignal.timeout(20000),
             }).catch(() => null);
             if (response?.ok) {
               plan = await response.json();
@@ -411,6 +446,33 @@ export function Planner({
           source += " · pickups within " + w + " min (" + WINDOW + " min did not fit)";
         return { plan, source, sc };
       }
+      // A plan that parks one more bus is also valid here. Try each in the
+      // background, so a plan for fewer buses can never beat this one.
+      async function improve(chosen: Plan, again: boolean) {
+        const spare = raw.seats
+          .map((n, i) => (n ? i : -1))
+          .filter((i) => i >= 0);
+        for (const i of [...(again ? [-1] : []), ...spare]) {
+          await new Promise((ok) => setTimeout(ok, 50));
+          if (ticket !== latest.current) return;
+          const seats = raw.seats.map((n, j) => (j === i ? 0 : n));
+          if (people > seats.reduce((a, n) => a + n, 0)) continue;
+          const tried = await solve({ ...raw, seats }).catch(() => undefined);
+          if (!tried || check(tried.plan, raw) || score(tried.plan) >= score(chosen))
+            continue;
+          if (ticket !== latest.current) return;
+          chosen = tried.plan;
+          R({
+            plan: chosen,
+            source:
+              tried.source.split(" · ")[0] +
+              " · best of every bus parked in turn" +
+              (again ? " · Apply schedule to send it to the portals" : ""),
+            key,
+            combined: false,
+          });
+        }
+      }
       // The live session already re-planned for these absences: show exactly
       // the routes the portals use when nothing else was changed here.
       const livePlan = live?.published ? live.plan : null;
@@ -437,6 +499,8 @@ export function Planner({
           combined: false,
         });
         A(false);
+        W(false);
+        await improve(livePlan, true);
         return;
       }
       // Solve with and without combined stops and keep whichever is better,
@@ -459,28 +523,7 @@ export function Planner({
       R({ plan: chosen, source, key, combined });
       A(false);
       W(false);
-      // A plan that parks one more bus is also valid here. Try each in the
-      // background, so a plan for fewer buses can never beat this one.
-      const spare = raw.seats
-        .map((n, i) => (n ? i : -1))
-        .filter((i) => i >= 0);
-      for (const i of spare) {
-        await new Promise((ok) => setTimeout(ok, 50));
-        if (ticket !== latest.current) return;
-        const seats = raw.seats.map((n, j) => (j === i ? 0 : n));
-        if (people > seats.reduce((a, n) => a + n, 0)) continue;
-        const tried = await solve({ ...raw, seats }).catch(() => undefined);
-        if (!tried || check(tried.plan, raw) || score(tried.plan) >= score(chosen))
-          continue;
-        if (ticket !== latest.current) return;
-        chosen = tried.plan;
-        R({
-          plan: chosen,
-          source: tried.source.split(" · ")[0] + " · best of every bus parked in turn",
-          key,
-          combined: false,
-        });
-      }
+      await improve(chosen, false);
     } catch (e) {
       if (ticket !== latest.current) return;
       R(undefined);
@@ -777,6 +820,19 @@ export function Planner({
                 </span>
               </div>
             </div>
+          )}
+          {valid.plan.some((r) => r.length > 2) && (
+            <p className="ontime">
+              Every bus reaches school by{" "}
+              <b>
+                {clock(
+                  Math.max(
+                    ...valid.plan.filter((r) => r.length > 2).map((r) => r.at(-1)![1]),
+                  ),
+                )}
+              </b>{" "}
+              · at least {BUFFER} min before school starts at {SCHOOL}
+            </p>
           )}
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4 pt-5">
             {[

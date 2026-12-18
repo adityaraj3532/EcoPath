@@ -50,16 +50,22 @@ export function load(path: number[], s: Scenario) {
 /** Minutes a pickup may move from its usual time (daily plans use 15). */
 export const span = (s: Scenario) =>
   (s as Scenario & { window?: number }).window ?? 25;
+/** School starts at 08:00; buses arrive at least BUFFER minutes earlier. */
+export const SCHOOL = "08:00";
+export const BUFFER = 5;
+/** Seconds after 06:45 by which buses reach school. */
+export const bell = (s: Scenario) =>
+  (((s as Scenario & { school?: number }).school ?? minute(SCHOOL)) - BUFFER - 405) * 60;
 function travel(a: number, b: number, s: Scenario) {
   return Math.ceil(roads.t[a][b] * s.traffic) + (a ? 120 : 0);
 }
 export function schedule(path: number[], s: Scenario) {
-  let t = 5400;
+  let t = bell(s);
   const result = [[0, t]];
   let next = 0;
   for (const n of [...path].reverse()) {
     t = Math.min(
-      (Math.min(s.times[n - 1] + span(s), 485) - 405) * 60,
+      Math.min((s.times[n - 1] + span(s) - 405) * 60, bell(s)),
       t - travel(n, next, s),
     );
     result.unshift([n, t]);
@@ -86,14 +92,16 @@ export function check(plan: Plan, s: Scenario) {
       ) > s.seats[i]
     )
       return "Bus 0" + (i + 1) + " exceeds available seats.";
-    if (start[1] < 0 || end[1] > 5400 || end[1] - start[1] > s.limit * 60)
+    if (end[1] > bell(s))
+      return "Bus 0" + (i + 1) + " reaches school less than " + BUFFER + " min before " + SCHOOL + ".";
+    if (start[1] < 0 || end[1] - start[1] > s.limit * 60)
       return "Bus 0" + (i + 1) + " exceeds its time limit.";
     for (let j = 1; j < route.length; j++) {
       const [n, t] = route[j],
         [prev, depart] = route[j - 1];
       if (t - depart < travel(prev, n, s)) return "Travel time conflict.";
       if (!n) continue;
-      if (t > 4800 || Math.abs(t - (s.times[n - 1] - 405) * 60) > span(s) * 60)
+      if (t > bell(s) || Math.abs(t - (s.times[n - 1] - 405) * 60) > span(s) * 60)
         return "Pickup window missed on Bus 0" + (i + 1) + ".";
       if (seen.has(n) || !s.demand[n - 1]) return "Unexpected pickup.";
       seen.add(n);
@@ -133,7 +141,7 @@ export function local(s: Scenario, base: Plan) {
           copy.splice(j, 0, n);
           const route = schedule(copy, s);
           if (
-            route[0][1] < 5400 - s.limit * 60 ||
+            route[0][1] < bell(s) - s.limit * 60 ||
             route.slice(1, -1).some(([k, t]) => t < (s.times[k - 1] - 405 - span(s)) * 60)
           )
             continue;
@@ -172,13 +180,13 @@ function fits(route: Route, seats: number, s: Scenario) {
     ) > seats
   )
     return false;
-  if (start[1] < 0 || end[1] > 5400 || end[1] - start[1] > s.limit * 60)
+  if (start[1] < 0 || end[1] > bell(s) || end[1] - start[1] > s.limit * 60)
     return false;
   for (let j = 1; j < route.length; j++) {
     const [n, t] = route[j],
       [prev, depart] = route[j - 1];
     if (t - depart < travel(prev, n, s)) return false;
-    if (n && (t > 4800 || Math.abs(t - (s.times[n - 1] - 405) * 60) > span(s) * 60))
+    if (n && (t > bell(s) || Math.abs(t - (s.times[n - 1] - 405) * 60) > span(s) * 60))
       return false;
   }
   return true;
