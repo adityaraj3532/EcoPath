@@ -245,3 +245,25 @@ def test_adopt_applied_schedule():
     )
     notice = read(driver).json()["notice"]
     assert notice["text"] == "New schedule from school · 1 stops · 2 riders · first pickup 07:31"
+
+
+def test_gps_auto_completion(monkeypatch):
+    roster = dict(seats=[2] + [0] * 9, drivers=["Driver"] * 10,
+                  pupils=[dict(id=1, name="A", grade="1", stop=0)],
+                  stops=[dict(id=0, name="Gate", time="07:30", bus=0)])
+    key = client.post(path, json=roster).json()["key"]
+    driver = post(key, "invite", role="driver", id=0).json()["token"]
+    student = post(key, "invite", role="student", id=1).json()["token"]
+    assert post(driver, "begin").status_code == 200
+    now = dispatch.time()
+    monkeypatch.setattr(dispatch, "time", lambda: now)
+    x, y = dispatch.roads["points"][1]
+    for offset, accuracy, expected in [(0, 90, False), (0, 8, False),
+                                       (.002, 8, False), (0, 8, False),
+                                       (0, 8, True), (0, 8, True)]:
+        now += 5
+        assert post(driver, "gps", lat=y + offset, lng=x, accuracy=accuracy).status_code == 200
+        assert read(student).json()["route"][0]["done"] is expected
+    assert read(key).json()["fleet"][0]["done"] == 1
+    assert read(student).json()["child"]["status"] == "Waiting"
+    post(key, "close")

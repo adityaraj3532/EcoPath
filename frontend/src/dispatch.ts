@@ -159,7 +159,7 @@ async function send(token: string, body?: object) {
   }
   return (await res.json()) as State;
 }
-// Offline mode is a single-tab rehearsal. GPS comes only from the demo drive.
+// Offline mode is a single-tab rehearsal. Device GPS stays in this tab.
 type Drill = State & {
   phones: string[];
   status: string[];
@@ -577,9 +577,24 @@ export async function dispatch(key: string, c?: Action): Promise<State> {
         d.delays[id] = c.delay!;
         group(id).forEach((p) => log(p, c.note + " · " + c.delay + " min"));
         break;
-      case "gps":
-        d.gps[id] = { simulated: true, lat: c.lat!, lng: c.lng!, at };
+      case "gps": {
+        const previous = d.gps[id];
+        const fix: GPS = { simulated: !!c.simulated, accuracy: c.accuracy, lat: c.lat!, lng: c.lng!, at };
+        d.gps[id] = fix;
+        const stop = routeStops(id).find(o => !d.done[id].includes(o.id));
+        if (!stop || !previous || at - previous.at < 3000 || at - previous.at > 15000) break;
+        const index = roads.ids.indexOf(stop.id);
+        if (index <= 0) break;
+        const [x, y] = roads.points[index];
+        const nearby = (point: GPS) => !point.simulated && point.accuracy != null &&
+          point.accuracy <= 30 && Math.hypot((point.lng - x) * 105000, (point.lat - y) * 111000) <= 50;
+        if (nearby(previous) && nearby(fix)) {
+          d.done[id].push(stop.id);
+          group(id).filter(p => p.stop === stop.id)
+            .forEach(p => log(p, label(id) + " reached " + stop.name + " · GPS"));
+        }
         break;
+      }
       case "stop":
         delete d.gps[id];
         break;

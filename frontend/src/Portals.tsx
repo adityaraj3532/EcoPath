@@ -273,7 +273,7 @@ function Driver({ s, act, token }: { s: State; act: Act; token: string }) {
           if (
             !active ||
             Date.now() - last < 4000 ||
-            Date.now() - timestamp > 30000
+            Date.now() - timestamp > 10000
           )
             return;
           last = Date.now();
@@ -285,7 +285,11 @@ function Driver({ s, act, token }: { s: State; act: Act; token: string }) {
               lng: coords.longitude,
             });
             if (active)
-              M("Location sent at " + new Date().toLocaleTimeString());
+              M(
+                coords.accuracy > 30
+                  ? "Weak GPS · automatic marking paused"
+                  : "GPS active · " + new Date().toLocaleTimeString(),
+              );
             else await dispatch(token, { action: "stop" });
           } catch (e) {
             M(String(e));
@@ -341,7 +345,7 @@ function Driver({ s, act, token }: { s: State; act: Act; token: string }) {
               <strong>Driver route schedule</strong>
               <p>
                 {active
-                  ? "Mark each stop complete as you leave it. Students, parents and the school map update straight away."
+                  ? "GPS marks the next mapped stop after two accurate readings within 50 m. Mark manually if needed. Confirm boarding separately."
                   : s.metrics.trip === "Completed"
                     ? "Trip completed."
                     : "Start the trip to mark stops complete."}
@@ -356,7 +360,30 @@ function Driver({ s, act, token }: { s: State; act: Act; token: string }) {
                 Start trip
               </button>
             )}
-            {active && <Chip text="On route" />}
+            {active && (
+              <div className="grid gap-2">
+                <Chip
+                  text={
+                    simulating
+                      ? "Demo drive"
+                      : sharing
+                        ? "GPS enabled"
+                        : "On route"
+                  }
+                />
+                {!simulating && (
+                  <button className="action" onClick={() => toggle(!sharing)}>
+                    {sharing ? "Stop sharing" : "Share bus GPS"}
+                  </button>
+                )}
+                <small>
+                  {offline
+                    ? "Device location stays in this tab."
+                    : "Location visible to dispatch and assigned families."}
+                </small>
+                {msg && <small role="status">{msg}</small>}
+              </div>
+            )}
           </div>
           <div className="stoplist" id="p-stops">
             {s.route.map((o, i) => (
@@ -396,12 +423,14 @@ function Driver({ s, act, token }: { s: State; act: Act; token: string }) {
         <section className="panel p-5 grid gap-3">
           <strong>{label(s.id)} · Bus device</strong>
           <p>
-            Share only from the bus, while parked. School dispatch and present
-            families on this bus can see the latest fix. Keep this page open.
-            Fixes expire after 60 seconds.
+            Share only from the bus, while parked.{" "}
+            {offline
+              ? "Location stays in this tab."
+              : "School dispatch and assigned families can see the latest fix."}{" "}
+            Keep this page open. Fixes expire after 60 seconds.
           </p>
           <button
-            disabled={offline || !active || simulating}
+            disabled={!active || simulating}
             className="action"
             onClick={() => toggle(!sharing)}
           >

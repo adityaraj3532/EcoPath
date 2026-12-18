@@ -354,6 +354,30 @@ def route_stops(d, bus):
     return sorted(stops, key=lambda s: s["time"])
 
 
+def detect_arrival(d, bus, fix, group):
+    """Require two consecutive accurate fixes at the next scheduled pickup."""
+    stop = next((s for s in route_stops(d, bus) if s["id"] not in d["done"][bus]), None)
+    if not stop or stop["id"] not in roads["ids"]:
+        return
+    x, y = roads["points"][roads["ids"].index(stop["id"])]
+
+    def nearby(point):
+        return (not point["simulated"] and point["accuracy"] is not None
+                and point["accuracy"] <= 30
+                and ((point["lng"] - x) * 105000) ** 2
+                + ((point["lat"] - y) * 111000) ** 2 <= 50**2)
+
+    previous = d["gps"].get(bus)
+    if not previous or not nearby(fix) or not nearby(previous):
+        return
+    if not 3000 <= fix["at"] - previous["at"] <= 15000:
+        return
+    d["done"][bus].append(stop["id"])
+    for child in group:
+        if child["stop"] == stop["id"]:
+            log(child, f"Bus {bus + 1:02} reached {stop['name']} · GPS")
+
+
 def bus_info(d, bus):
     group = riders(d, bus)
     return dict(
@@ -788,8 +812,10 @@ def act(cmd: Command, x_dispatch: str = Header()):
                     ) ** 2 <= 500**2:
                         child["near"] = True
                         log(child, ("Demo · " if cmd.simulated else "") + "Bus approaching pickup · within 500 m")
-            d["gps"][i] = dict(lat=cmd.lat, lng=cmd.lng, at=int(time() * 1000),
+            fix = dict(lat=cmd.lat, lng=cmd.lng, at=int(time() * 1000),
                                simulated=cmd.simulated, accuracy=cmd.accuracy)
+            detect_arrival(d, i, fix, group)
+            d["gps"][i] = fix
         if a == "stop":
             d["gps"].pop(i, None)
         if a == "ride":
