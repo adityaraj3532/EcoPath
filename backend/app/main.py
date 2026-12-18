@@ -19,12 +19,12 @@ def config():
 @app.get("/api/v1/demo")
 def demo():
     return {
-        "school": "Greenfield School",
-        "city": "Noida",
+        "school": "B. K. Birla College",
+        "city": "Kalyan",
         "synthetic": True,
-        "students": 200,
-        "buses": 8,
-        "seats": 256,
+        "students": 240,
+        "buses": 10,
+        "seats": 320,
     }
 
 

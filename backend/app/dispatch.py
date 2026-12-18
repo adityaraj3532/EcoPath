@@ -31,19 +31,19 @@ class Stop(Model):
     id: int
     name: str = Field(min_length=1, max_length=60)
     time: str = Field(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
-    bus: int = Field(ge=0, lt=8)
+    bus: int = Field(ge=0, lt=10)
 
 
 class Roster(Model):
     mileage: list[float] = Field(
-        default_factory=lambda: [6.0] * 8, min_length=8, max_length=8
+        default_factory=lambda: [6.0] * 10, min_length=10, max_length=10
     )
     pupils: list[Child] = Field(max_length=800)
     stops: list[Stop] = Field(max_length=200)
-    seats: list[int] = Field(min_length=8, max_length=8)
-    drivers: list[str] = Field(min_length=8, max_length=8)
+    seats: list[int] = Field(min_length=10, max_length=10)
+    drivers: list[str] = Field(min_length=10, max_length=10)
     phones: list[str] = Field(
-        default_factory=lambda: [""] * 8, min_length=8, max_length=8
+        default_factory=lambda: [""] * 10, min_length=10, max_length=10
     )
 
 
@@ -78,7 +78,7 @@ class Command(Model):
     checked: bool = False
     delay: int = Field(default=0, ge=0, le=120)
     version: int = -1
-    plan: list[list[tuple[int, int]]] = Field(default_factory=list, max_length=8)
+    plan: list[list[tuple[int, int]]] = Field(default_factory=list, max_length=10)
     name: str = Field(default="", max_length=60)
     grade: str = Field(default="", max_length=12)
     note: str = Field(default="", max_length=120)
@@ -92,7 +92,7 @@ class Command(Model):
     ] = "Boarded"
     # adopt: pupils moved to a combined stop, and buses taken out for maintenance.
     moves: list[tuple[int, int]] = Field(default_factory=list, max_length=800)
-    down: list[int] = Field(default_factory=list, max_length=8)
+    down: list[int] = Field(default_factory=list, max_length=10)
     bus_status: Literal["Scheduled", "On route", "Scheduled later"] = "Scheduled"
     departs: str | None = Field(default=None, pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
 
@@ -126,7 +126,7 @@ def resolve(key):
 
 def verified_stops(d, plan):
     """Recheck ordered stop coverage and drive time against the server matrix."""
-    require(len(plan) == 8, "Expected eight vehicle slots")
+    require(len(plan) == 10, "Expected ten vehicle slots")
     changes = {}
     for bus, path in enumerate(plan):
         require(2 <= len(path) <= 40 and path[0][0] == path[-1][0] == 0)
@@ -208,7 +208,7 @@ def adopt(d, cmd):
     require(all(t == "Ready" for t in d["trips"]), "Trips already started today.")
     people = d["pupils"]
     require(all(k in people and s in d["stops"] for k, s in cmd.moves))
-    require(all(0 <= b < 8 for b in cmd.down))
+    require(all(0 <= b < 10 for b in cmd.down))
     before = {k: (assignment(d, p)["bus"], assignment(d, p)["time"]) for k, p in people.items()}
     stops = {k: people[k]["stop"] for k, _ in cmd.moves}
     for k, s in cmd.moves:
@@ -218,7 +218,7 @@ def adopt(d, cmd):
         changes = verified_stops(d, cmd.plan)
         require(used and used == changes.keys(), "Route must cover exactly the present pickups")
         seats = [0 if b in cmd.down else n for b, n in enumerate(d["seats"])]
-        for bus in range(8):
+        for bus in range(10):
             require(
                 sum(routed(p) and changes[p["stop"]]["bus"] == bus for p in people.values())
                 <= seats[bus],
@@ -432,8 +432,8 @@ def view(d, role, i):
             drivers=d["drivers"],
             trips=d["trips"],
             audit=d["audit"][:100],
-            fleet=[bus_info(d, n) for n in range(8)],
-            routes=[route(d, n) for n in range(8)],
+            fleet=[bus_info(d, n) for n in range(10)],
+            routes=[route(d, n) for n in range(10)],
             plan=d["plan"],
             usual=d["usual"],
             replanned=d.get("replanned"),
@@ -461,7 +461,7 @@ def view(d, role, i):
     p = d["pupils"][i]
     stop = assignment(d, p)
     bus = stop["bus"]
-    availability = [metrics(d, n)["available"] for n in range(8)]
+    availability = [metrics(d, n)["available"] for n in range(10)]
     choices = [dict(s, available=availability[s["bus"]]) for s in d["stops"].values()]
     return dict(
         base,
@@ -507,19 +507,19 @@ def start(body: Roster):
             drivers=body.drivers,
             phones=body.phones,
             status=["Scheduled" if n else "Not in service" for n in body.seats],
-            departs=[""] * 8,
-            done=[[] for _ in range(8)],
-            planned=[[] for _ in range(8)],
+            departs=[""] * 10,
+            done=[[] for _ in range(10)],
+            planned=[[] for _ in range(10)],
             gps={},
             links={},
-            trips=["Ready"] * 8,
-            delays=[0] * 8,
+            trips=["Ready"] * 10,
+            delays=[0] * 10,
             audit=[],
             version=0,
             published=False,
             plan=None,
             usual={k: s["time"] for k, s in stops.items()},
-            notices=[None] * 8,
+            notices=[None] * 10,
         )
         replan(sessions[key], "daily plan")
         return dict(view(sessions[key], "admin", 0), key=key)
@@ -550,7 +550,7 @@ def act(cmd: Command, x_dispatch: str = Header()):
             return {}
         if a == "invite":
             require(
-                0 <= cmd.id < 8 and d["seats"][cmd.id] > 0
+                0 <= cmd.id < 10 and d["seats"][cmd.id] > 0
                 if cmd.role == "driver"
                 else cmd.id in people
             )
@@ -673,7 +673,7 @@ def act(cmd: Command, x_dispatch: str = Header()):
                 if not d["published"] and was and cmd.status == "Absent":
                     d["published"] = True
         if a == "busstatus":
-            require(0 <= cmd.id < 8 and d["seats"][cmd.id] > 0, "Bus not in service.")
+            require(0 <= cmd.id < 10 and d["seats"][cmd.id] > 0, "Bus not in service.")
             require(d["trips"][cmd.id] != "Completed", "Trip already completed.")
             d["status"][cmd.id] = cmd.bus_status
             d["departs"][cmd.id] = cmd.departs or ""
@@ -758,7 +758,7 @@ def act(cmd: Command, x_dispatch: str = Header()):
                     used and used == changes.keys(),
                     "Route must cover exactly the present pickups",
                 )
-                for bus in range(8):
+                for bus in range(10):
                     require(
                         sum(
                             routed(p) and changes[p["stop"]]["bus"] == bus
@@ -783,7 +783,7 @@ def act(cmd: Command, x_dispatch: str = Header()):
                     and not child.get("near")
                 ):
                     x, y = roads["points"][roads["ids"].index(n)]
-                    if ((x - cmd.lng) * 98000) ** 2 + (
+                    if ((x - cmd.lng) * 105000) ** 2 + (
                         (y - cmd.lat) * 111000
                     ) ** 2 <= 500**2:
                         child["near"] = True

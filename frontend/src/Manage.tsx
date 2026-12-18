@@ -190,7 +190,7 @@ export function Manage({ data, save, page, selected, pick }: Props) {
           onClick={() => {
             if (
               confirm(
-                "Discard all demo changes and restore the original 140 students?",
+                "Discard all demo changes and restore the original 240 students?",
               )
             ) {
               save(initial);

@@ -145,11 +145,11 @@ function FleetMap({ plan, data, hover = -1, paused, pick }: Props) {
               />
             )),
           )}
-          <Pin point={points[0]} kind="school" tip="School">
+          <Pin point={points[0]} kind="school" tip="B. K. Birla College">
             <span>
               <School size={18} />
             </span>
-            <b>School</b>
+            <b>B. K. Birla College</b>
           </Pin>
           {fleet.map(({ i, r, segments }) => {
             const b = data.buses[i],
@@ -169,7 +169,7 @@ function FleetMap({ plan, data, hover = -1, paused, pick }: Props) {
                   select={() => pick(i)}
                 >
                   <span style={{ borderColor: b.color }}>
-                    <BusFront size={16} />
+                    <BusFront size={18} />
                     {i + 1}
                   </span>
                 </Pin>

@@ -26,8 +26,8 @@ def ver(key):
 
 def test_portals(monkeypatch):
     roster = dict(
-        seats=[1] * 8,
-        drivers=["D"] * 8,
+        seats=[1] * 10,
+        drivers=["D"] * 10,
         pupils=[dict(id=i + 1, name=f"P{i}", grade="5", stop=i) for i in range(2)],
         stops=[dict(id=i, name=f"S{i}", time="07:30", bus=i) for i in range(2)],
     )
@@ -53,7 +53,7 @@ def test_portals(monkeypatch):
     assert post(key, "mark", ids=[2], present=False, version=ver(key)).status_code == 200
     assert post(driver, "ride", id=1).status_code == 409
     assert post(key, "publish", version=0).status_code == 409
-    plan = [[[0, 0], [1, 2700], [0, 3600]]] + [[[0, 0], [0, 0]]] * 7
+    plan = [[[0, 0], [1, 2700], [0, 3600]]] + [[[0, 0], [0, 0]]] * 9
     assert post(key, "publish", version=ver(key), plan=plan).status_code == 200
     assert post(driver, "gps", lat=28, lng=77).status_code == 409
     assert post(driver, "begin").status_code == 200
@@ -83,8 +83,8 @@ def test_admin_authorization_and_seats():
     key = client.post(
         path,
         json=dict(
-            seats=[2] * 8,
-            drivers=["D"] * 8,
+            seats=[2] * 10,
+            drivers=["D"] * 10,
             pupils=[dict(id=i, name=f"Child {i}", grade="6", stop=0) for i in (1, 2)],
             stops=[dict(id=i, name=f"S{i}", time="07:20", bus=i) for i in (0, 1)],
         ),
@@ -155,9 +155,9 @@ def test_admin_authorization_and_seats():
 
 def test_bus_status_stops_and_parent_cancel():
     roster = dict(
-        seats=[2] * 8,
-        drivers=[f"D{n}" for n in range(8)],
-        phones=["+91 98100 00000"] * 8,
+        seats=[2] + [0] * 9,
+        drivers=[f"D{n}" for n in range(10)],
+        phones=["+91 98100 00000"] * 10,
         pupils=[dict(id=i, name=f"P{i}", grade="5", stop=0) for i in (1, 2)],
         stops=[dict(id=i, name=f"S{i}", time="07:30", bus=i) for i in range(2)],
     )
@@ -186,7 +186,7 @@ def test_bus_status_stops_and_parent_cancel():
     admin = read(key).json()
     assert admin["published"] and "absent" in admin["replanned"]["reason"]
     assert admin["fleet"][0]["riders"] == 1
-    assert admin["fleet"][1]["status"] == "Not needed today"
+    assert admin["fleet"][1]["status"] == "Not in service"
 
     # Restoring re-plans too and keeps the pickup near its usual time.
     assert post(parent, "cancel", status="Waiting").status_code == 200
@@ -215,8 +215,8 @@ def test_bus_status_stops_and_parent_cancel():
 
 def test_adopt_applied_schedule():
     roster = dict(
-        seats=[2] * 8,
-        drivers=["D"] * 8,
+        seats=[2] * 10,
+        drivers=["D"] * 10,
         pupils=[dict(id=i + 1, name=f"P{i}", grade="5", stop=i + 1) for i in range(2)],
         stops=[dict(id=i + 1, name=f"S{i}", time="07:30", bus=i) for i in range(2)],
     )
@@ -225,8 +225,8 @@ def test_adopt_applied_schedule():
     parent = post(key, "invite", role="parent", id=2).json()["token"]
     # Pupil 2 walks to stop 1; Bus 01 goes to maintenance; Bus 02 takes both.
     # Road node n is stop id n - 1.
-    plan = [[[0, 0], [0, 0]], [[0, 0], [2, 2760], [0, 3600]]] + [[[0, 0], [0, 0]]] * 6
-    bad = [[[0, 0], [0, 0]], [[0, 0], [3, 2760], [0, 3600]]] + [[[0, 0], [0, 0]]] * 6
+    plan = [[[0, 0], [0, 0]], [[0, 0], [2, 2760], [0, 3600]]] + [[[0, 0], [0, 0]]] * 8
+    bad = [[[0, 0], [0, 0]], [[0, 0], [3, 2760], [0, 3600]]] + [[[0, 0], [0, 0]]] * 8
     assert post(parent, "adopt", version=ver(key), plan=plan).status_code == 403
     assert post(key, "adopt", version=ver(key) - 1, plan=plan, moves=[[2, 1]], down=[0]).status_code == 409
     assert post(key, "adopt", version=ver(key), plan=bad, moves=[[2, 1]], down=[0]).status_code == 409

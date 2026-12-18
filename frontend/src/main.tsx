@@ -133,7 +133,7 @@ function App() {
         validate(records) ||
         initial.stops.some((s) => !records.stops?.some((o) => o.id === s.id))
       )
-        throw Error("School needs the Noida demo stop dataset.");
+        throw Error("School needs the Kalyan, Maharashtra demo stop dataset.");
       set({
         name,
         records,
@@ -182,7 +182,7 @@ function App() {
             <Leaf />
             EcoPath
           </div>
-          <h1>Choose your account type</h1>
+          <h1>B. K. Birla College</h1><p className="mb-5">Kalyan, Maharashtra · Choose your account type</p>
           <div className="accounts">
             {roles.map(([id, name, Icon, tint]) => (
               <button

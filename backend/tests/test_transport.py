@@ -19,7 +19,7 @@ def test_solver():
         assert sum(scenario["demand"][n - 1] for n in stops) <= capacity
         seen.extend(stops)
     assert sorted(seen) == list(range(1, 39))
-    scenario["seats"] = [0] * 8
+    scenario["seats"] = [0] * 10
     assert client.post("/api/v1/optimize", json=scenario).status_code == 422
 
 
@@ -39,7 +39,7 @@ def test_windows_bundle_and_replay():
         (Path(__file__).resolve().parents[2] / "data/replay.json").read_text()
     )
     scenario = replay["scenario"]
-    assert sum(scenario["demand"]) == 200
+    assert sum(scenario["demand"]) == 240
     visited = []
     for cap, route in zip(scenario["seats"], replay["plan"]):
         assert route[0][0] == route[-1][0] == 0

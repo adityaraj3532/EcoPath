@@ -41,7 +41,7 @@ export function Import({
           .map(([lng, lat], k) => ({
             id: roads.ids[k],
             metres: Math.round(
-              Math.hypot(110900 * (lat - Number(y)), 98000 * (lng - Number(x))),
+              Math.hypot(110900 * (lat - Number(y)), 105000 * (lng - Number(x))),
             ),
           }))
           .filter((p) => p.id >= 0)

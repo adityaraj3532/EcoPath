@@ -4,7 +4,7 @@ import { useState } from "react";
 export const initial = {
   buses: fleet.map((b, i) => ({
     ...b,
-    driver: "Driver 0" + (i + 1),
+    driver: "Driver " + String(i + 1).padStart(2,"0"),
     phone: "+91 98100 0" + String(1001 + i * 111).slice(-4),
     active: true,
     service: "2027-0" + (1 + (i % 3)) + "-" + String(10 + i * 2),
@@ -31,7 +31,7 @@ export type Records = typeof initial;
 export const reg = (id: number) => "EP26-" + String(id).padStart(4, "0");
 export type Table = keyof Records;
 // v4: the 140-student demo; older saves held 200 students.
-const key = "ecoroute.demo.v4";
+const key = "ecopath.kalyan.v1";
 function load() {
   try {
     const saved = JSON.parse(localStorage.getItem(key) || "null") as Records;

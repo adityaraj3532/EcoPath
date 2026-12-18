@@ -4,7 +4,7 @@ import replay from "../../data/replay.json";
 import seed from "../../data/seed.json";
 import type { Records } from "./records";
 export { roads, replay };
-export type Scenario = typeof replay.scenario;
+export type Scenario = Pick<typeof replay.scenario,"demand"|"seats"|"times"|"traffic"|"limit">;
 export type Route = number[][];
 export type Plan = Route[];
 export const legs: Record<string, number[][]> = replay.legs;
@@ -93,18 +93,18 @@ export function check(plan: Plan, s: Scenario) {
         s,
       ) > s.seats[i]
     )
-      return "Bus 0" + (i + 1) + " exceeds available seats.";
+      return "Bus " + String(i + 1).padStart(2,"0") + " exceeds available seats.";
     if (end[1] > bell(s))
-      return "Bus 0" + (i + 1) + " reaches school less than " + BUFFER + " min before " + SCHOOL + ".";
+      return "Bus " + String(i + 1).padStart(2,"0") + " reaches school less than " + BUFFER + " min before " + SCHOOL + ".";
     if (start[1] < 0 || end[1] - start[1] > s.limit * 60)
-      return "Bus 0" + (i + 1) + " exceeds its time limit.";
+      return "Bus " + String(i + 1).padStart(2,"0") + " exceeds its time limit.";
     for (let j = 1; j < route.length; j++) {
       const [n, t] = route[j],
         [prev, depart] = route[j - 1];
       if (t - depart < travel(prev, n, s)) return "Travel time conflict.";
       if (!n) continue;
       if (t > bell(s) || Math.abs(t - (s.times[n - 1] - 405) * 60) > span(s) * 60)
-        return "Pickup window missed on Bus 0" + (i + 1) + ".";
+        return "Pickup window missed on Bus " + String(i + 1).padStart(2,"0") + ".";
       if (seen.has(n) || !s.demand[n - 1]) return "Unexpected pickup.";
       seen.add(n);
     }
@@ -327,7 +327,7 @@ export function leanWithin(s: Scenario, base: Plan) {
 export function walk(a: number, b: number) {
   const [x1, y1] = roads.points[a],
     [x2, y2] = roads.points[b];
-  return Math.hypot((y1 - y2) * 111000, (x1 - x2) * 98000);
+  return Math.hypot((y1 - y2) * 111000, (x1 - x2) * 105000);
 }
 export type Merge = {
   s: Scenario;

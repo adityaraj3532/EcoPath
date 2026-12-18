@@ -3,22 +3,23 @@
 from scripts.roads import ids, request, root, json
 from backend.app.planner import Scenario, solve
 
-riders = [28, 26, 31, 22, 25, 23, 26, 19]
 baseline = [
-    [0] + [i for i, k in enumerate(ids) if k // 100 == b] + [0] for b in range(8)
+    [0] + [i for i, k in enumerate(ids) if k // 100 == b] + [0] for b in range(10)
 ]
 s = Scenario(
-    demand=[min(6, riders[k // 100] - 6 * (k % 100)) for k in ids[1:]],
-    seats=[32, 32, 35, 30, 30, 32, 35, 30],
+    demand=[6 if k < 800 else 8 for k in ids[1:]],
+    seats=[32, 32, 35, 30, 30, 32, 35, 30, 32, 32],
     times=[440 + 6 * (k % 100) for k in ids[1:]],
     traffic=1,
     limit=60,
 )
 plan = solve(s)
+seed = solve(Scenario(**s.model_dump(exclude={"vehicle_cost","window"}),vehicle_cost=15000,window=15))
+(root/"data/seed.json").write_text(json.dumps(dict(plan=seed,demand=s.demand)))
 print(plan, flush=True)
-cache = dict(scenario=s.model_dump(), plan=plan, legs={})
-for route in baseline + [[j for j, t in path] for path in plan]:
-    if len(route) < 3:
+cache = dict(scenario=s.model_dump(exclude_unset=True), plan=plan, legs={})
+for route in baseline + [[j for j,t in path] for path in seed] + [[j for j, t in path] for path in plan]:
+    if len(route) < 3 or all(f"{a}-{b}" in cache["legs"] for a,b in zip(route,route[1:])):
         continue
     trip = request("route", route, "overview=false&steps=true&geometries=geojson")[
         "routes"

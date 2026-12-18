@@ -378,7 +378,7 @@ export function Dashboard({
         <header className="topbar">
           <div className="crumb">
             <span>
-              {admin?.name ?? "Greenfield School"} /{" "}
+              {admin?.name ?? "B. K. Birla College"} /{" "}
               {page ? tabs[page] : "Overview"}
             </span>
             <b>{page ? tabs[page] : "Dashboard overview"}</b>
@@ -445,7 +445,7 @@ export function Dashboard({
                     <button className="lime" onClick={() => go(5)}>
                       Optimize routes <ArrowUpRight size={16} />
                     </button>
-                    <button onClick={() => go(7)}>
+                    <button onClick={() => go(6)}>
                       School portals <Users size={15} />
                     </button>
                   </>

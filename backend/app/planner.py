@@ -16,7 +16,7 @@ slots = BoundedSemaphore(2)
 
 class Scenario(BaseModel):
     demand: list[int] = Field(min_length=38, max_length=38)
-    seats: list[int] = Field(min_length=8, max_length=8)
+    seats: list[int] = Field(min_length=10, max_length=10)
     times: list[int] = Field(min_length=38, max_length=38)
     traffic: float = Field(ge=1, le=2.2)
     limit: int = Field(ge=30, le=60)
@@ -30,7 +30,7 @@ class Scenario(BaseModel):
     school: int = Field(default=480, ge=420, le=540)
     # Each bus's km per litre: the least efficient buses stay in the depot
     # first, and plans are compared by diesel.
-    mileage: list[float] | None = Field(default=None, min_length=8, max_length=8)
+    mileage: list[float] | None = Field(default=None, min_length=10, max_length=10)
 
 
 BUFFER = 5
@@ -53,7 +53,7 @@ def solve(s: Scenario):
 
 
 def litres(s, plan):
-    km = s.mileage or [6.0] * 8
+    km = s.mileage or [6.0] * 10
     return sum(
         sum(roads["d"][a][b] for (a, _), (b, _) in zip(r, r[1:])) / 1000 / km[v]
         for v, r in enumerate(plan)
@@ -73,8 +73,8 @@ def fewest(s, plan):
     efficient buses are the ones that stay in the depot.
     """
     riders = sum(s.demand)
-    ready = [v for v in range(8) if s.seats[v]]
-    km = s.mileage or [6.0] * 8
+    ready = [v for v in range(10) if s.seats[v]]
+    km = s.mileage or [6.0] * 10
     first = tuple(v for v in ready if len(plan[v]) > 2)
 
     def fleets(k):
@@ -129,7 +129,7 @@ MAIN, EACH, FLEETS, PROBES, BUDGET = 2, 2, 2, 3, 6
 
 def optimize(s, seconds=3, drop=False):
     nodes = [0] + [i + 1 for i, n in enumerate(s.demand) if n]
-    manager = cp.RoutingIndexManager(len(nodes), 8, 0)
+    manager = cp.RoutingIndexManager(len(nodes), 10, 0)
     routing = cp.RoutingModel(manager)
 
     def node(i):
@@ -167,7 +167,7 @@ def optimize(s, seconds=3, drop=False):
             max(0, target - s.window) * 60,
             min(s.school - BUFFER - 405, target + s.window) * 60,
         )
-    for v in range(8):
+    for v in range(10):
         clock.SetSpanUpperBoundForVehicle(s.limit * 60, v)
         clock.CumulVar(routing.End(v)).SetMax((s.school - BUFFER - 405) * 60)
         routing.AddVariableMaximizedByFinalizer(clock.CumulVar(routing.Start(v)))
@@ -193,7 +193,7 @@ def optimize(s, seconds=3, drop=False):
             "No feasible plan found. Try lighter traffic, more buses or a later school start.",
         )
     result = []
-    for v in range(8):
+    for v in range(10):
         i = routing.Start(v)
         path = []
         while True:

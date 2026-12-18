@@ -125,7 +125,7 @@ function Profile({ s, act }: { s: State; act: Act }) {
             id: roads.ids[i],
             km: Math.hypot(
               (lat - coords.latitude) * 111,
-              (lng - coords.longitude) * 98,
+              (lng - coords.longitude) * 105,
             ),
           }))
           .filter((o) => o.id >= 0 && s.choices.some((x) => x.id === o.id))
@@ -566,7 +566,7 @@ function FindMyBus({ s, act }: { s: State; act: Act }) {
     return roads.points
       .map(([x, y], i) => ({
         id: roads.ids[i],
-        m: Math.round(Math.hypot((y - lat) * 111000, (x - lng) * 98000)),
+        m: Math.round(Math.hypot((y - lat) * 111000, (x - lng) * 105000)),
       }))
       .filter((o) => o.id >= 0 && s.choices.some((c) => c.id === o.id))
       .sort((a, b) => a.m - b.m)
@@ -582,7 +582,7 @@ function FindMyBus({ s, act }: { s: State; act: Act }) {
         if (!list.length || list[0].m > 3000) {
           setFound(undefined);
           return note(
-            "You are outside the Noida demo area. Try “Use a demo location”.",
+            "You are outside the Kalyan, Maharashtra demo area. Try “Use a demo location”.",
           );
         }
         setFound(list);
@@ -596,7 +596,7 @@ function FindMyBus({ s, act }: { s: State; act: Act }) {
     const n = 1 + Math.floor(Math.random() * (roads.points.length - 1));
     const [x, y] = roads.points[n];
     setFound(near(y + 0.0012, x - 0.0009));
-    note("Demo location in Noida · nearest stops");
+    note("Demo location in Kalyan, Maharashtra · nearest stops");
   }
   const pending = !!s.child.request;
   return (
@@ -869,7 +869,7 @@ function Shell({
       <div className="min-w-0">
         <header className="topbar">
           <div className="crumb">
-            <span>Greenfield School / {title}</span>
+            <span>B. K. Birla College / {title}</span>
             <b>{links.find((l) => l[1] === at)?.[0] ?? "Overview"}</b>
           </div>
           <div className="tools">
@@ -1011,7 +1011,7 @@ export function Family({
                     icon={MapPin}
                     label="Pickup point"
                     value={s.stop.name.split(" · ")[0]}
-                    note={s.stop.name + ", Noida"}
+                    note={s.stop.name + ", Kalyan, Maharashtra"}
                   />
                 </div>
                 {s.child.present && <BusCard bus={s.bus} />}
@@ -1310,7 +1310,7 @@ export function liveKey(scope = "demo") {
   if (offline) return "admin";
   try {
     const store = scope === "demo" ? localStorage : sessionStorage;
-    return store.getItem("ecoroute.dispatch." + scope) || "";
+    return store.getItem("ecopath.kalyan.dispatch." + scope) || "";
   } catch {
     return "";
   }
@@ -1324,7 +1324,7 @@ export async function demoPortal(role: Exclude<Role, "admin">) {
   return token;
 }
 export function Portals({ data, save, manage, scope }: Props) {
-  const storage = "ecoroute.dispatch." + scope;
+  const storage = "ecopath.kalyan.dispatch." + scope;
   const store = scope === "demo" ? localStorage : sessionStorage;
   const [key, K] = useState(() => {
     try {

@@ -280,20 +280,20 @@ export async function start(data: Records) {
     })),
     stops: data.stops,
     version: 0,
-    trips: Array(8).fill("Ready"),
-    delays: Array(8).fill(0),
+    trips: Array(10).fill("Ready"),
+    delays: Array(10).fill(0),
     audit: [],
     published: false,
     gps: {},
     phones: data.buses.map((b) => b.phone ?? ""),
     status: data.buses.map((b) => (b.active ? "Scheduled" : "Not in service")),
-    departs: Array(8).fill(""),
-    done: Array.from({ length: 8 }, () => []),
-    planned: Array.from({ length: 8 }, () => []),
+    departs: Array(10).fill(""),
+    done: Array.from({ length: 10 }, () => []),
+    planned: Array.from({ length: 10 }, () => []),
     usual: Object.fromEntries(data.stops.map((o) => [o.id, o.time])),
     plan: null,
     replanned: null,
-    notices: Array(8).fill(null),
+    notices: Array(10).fill(null),
   } as unknown as Drill;
   drill.stops = structuredClone(drill.stops);
   replan(drill, "daily plan");
@@ -711,7 +711,7 @@ export async function dispatch(key: string, c?: Action): Promise<State> {
 // The synthetic demo session is shared by every tab of this browser, so a
 // driver tab and a student tab see the same bus. Real invitations are not.
 export async function openDemoRole(role: Exclude<Role, "admin">) {
-  const storage = "ecoroute.dispatch.demo";
+  const storage = "ecopath.kalyan.dispatch.demo";
   let key = offline ? (drill ? "admin" : "") : localStorage.getItem(storage);
   let state: State | undefined;
   if (key) {

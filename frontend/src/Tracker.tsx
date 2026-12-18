@@ -1,3 +1,4 @@
+import {initial} from "./records";
 import { Streets } from "./Streets";
 import "leaflet/dist/leaflet.css";
 import type { Route as Schedule } from "./planning";
@@ -297,7 +298,7 @@ function Tracker({
           : demo
             ? remaining + " min"
             : timeOfDay(destination.time, bus.delay);
-  const schoolName = "School";
+  const schoolName = "B. K. Birla College";
   const stopTime = (s: RouteStop) => timeOfDay(s.time, bus.delay);
   const selected = focus !== null ? route[focus] : undefined;
   return (
@@ -448,7 +449,7 @@ function Tracker({
             <span>
               <School size={19} />
             </span>
-            <b>School</b>
+            <b>B. K. Birla College</b>
           </Pin>
           {route.map((o, i) => (
             <Pin
@@ -484,7 +485,7 @@ function Tracker({
               select={followBus}
             >
               <span>
-                <BusFront size={24} strokeWidth={2.4} />
+                <BusFront size={26} strokeWidth={2.4} />
               </span>
             </Pin>
           )}
@@ -554,17 +555,9 @@ const plan = replay.plan.find((r) => r.length >= 6)!,
   begin = plan[0][1],
   end = plan.at(-1)![1],
   speed = 12;
-const names: Record<number, string> = {
-  19: "Sector 50 · Gate 2",
-  14: "Sector 34 · Market",
-  11: "Sector 34 · Park",
-  12: "Sector 34 · Gate 1",
-  16: "Sector 23 · Block A",
-  9: "Sector 22 · Crossing",
-};
 const sample = plan.slice(1, -1).map(([n, t], i) => ({
   id: roads.ids[n],
-  name: names[n] ?? "Pickup " + (i + 1),
+  name: initial.stops.find(stop=>stop.id===roads.ids[n])?.name ?? "Pickup " + (i + 1),
   bus: 0,
   time: clock(t),
   waiting: 0,
@@ -623,8 +616,8 @@ export function TrackerDemo() {
     done: seconds >= plan[i + 1][1],
   }));
   const bus: BusInfo = {
-    number: "Bus 01",
-    id: 0,
+    number: initial.buses[replay.plan.indexOf(plan)].id,
+    id: replay.plan.indexOf(plan),
     driver: "Amit Sharma",
     phone: "",
     status: "On route",
@@ -661,7 +654,7 @@ export function TrackerDemo() {
           <h1>Track my bus</h1>
           <span>
             <Route size={16} />
-            Morning pickup · Noida
+            Morning pickup · Kalyan, Maharashtra
           </span>
         </div>
         <BusMap
