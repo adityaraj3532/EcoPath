@@ -49,6 +49,7 @@ import {
 } from "recharts";
 import { Network } from "./Network";
 import { useRecords, derive, reg, type Admin, type Records } from "./records";
+import { ContactRound } from "lucide-react";
 import { Manage } from "./Manage";
 import { FleetTable, FleetChart } from "./Fleet";
 const tabs = [
@@ -59,6 +60,7 @@ const tabs = [
   "Analytics",
   "Optimize",
   "Admin portal",
+  "Drivers",
 ];
 const icons = [
   LayoutDashboard,
@@ -68,6 +70,7 @@ const icons = [
   ChartColumn,
   Waypoints,
   ClipboardCheck,
+  ContactRound,
 ];
 const blurbs = [
   "Your school’s transport ecosystem at a glance.",
@@ -77,6 +80,7 @@ const blurbs = [
   "Fuel, cost and emissions across the fleet.",
   "Use fewer buses, fill more seats and cut fuel and CO₂.",
   "Attendance, live bus status, boarding and portal invitations.",
+  "Driver contacts, assigned buses and saved pickup routes.",
 ];
 /** Overview card: how many buses and how much diesel an optimised plan saves. */
 function Savings({
@@ -330,7 +334,8 @@ export function Dashboard({
             <i>Smart mobility</i>
           </div>
         </div>
-        {tabs.map((name, i) => {
+        {[0, 1, 7, 2, 3, 4, 5, 6].map((i) => {
+          const name = tabs[i];
           const Icon = icons[i];
           return (
             <Fragment key={name}>
@@ -574,7 +579,7 @@ export function Dashboard({
               />
             )}
             {page === 1 && <Import data={data} save={save} />}
-            {(page === 1 || page === 2) && (
+            {(page === 1 || page === 2 || page === 7) && (
               <Manage
                 data={data}
                 page={page}

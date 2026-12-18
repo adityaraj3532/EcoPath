@@ -1282,3 +1282,27 @@ html[data-theme] .ontime {
 html[data-theme] .ontime b {
   color: var(--accent-text);
 }
+
+.driverGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  gap: 16px;
+  padding: 0 20px 20px;
+  align-items: start;
+}
+.driverCard {
+  display: grid;
+  gap: 14px;
+  padding: 18px;
+  background: var(--surface2);
+  border: 1px solid var(--edge);
+  border-radius: 18px;
+  overflow-wrap: anywhere;
+  transition: border-color .2s, box-shadow .2s;
+}
+.driverCard:hover, .driverCard:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 5px 16px var(--accent-soft);
+}
+.driverCard summary { cursor: pointer; color: var(--accent-text); font-weight: 700; }
+.driverCard details p { margin-top: 8px; }

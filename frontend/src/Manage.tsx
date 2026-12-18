@@ -1,5 +1,13 @@
 import { useState, useRef, useEffect } from "react";
-import { Plus, Pencil, RotateCcw, Search, X } from "lucide-react";
+import {
+  BusFront,
+  ContactRound,
+  Plus,
+  Pencil,
+  RotateCcw,
+  Search,
+  X,
+} from "lucide-react";
 import { derive, initial, reg, type Records, type Table } from "./records";
 type Props = {
   data: Records;
@@ -9,7 +17,10 @@ type Props = {
   pick: (i: number) => void;
 };
 export function Manage({ data, save, page, selected, pick }: Props) {
-  const [table, change] = useState<Table>(page === 2 ? "buses" : "pupils"),
+  const drivers = page === 7;
+  const [table, change] = useState<Table>(
+      page === 2 || drivers ? "buses" : "pupils",
+    ),
     [query, search] = useState(""),
     [archived, toggle] = useState(false),
     [edit, open] = useState<number>(),
@@ -36,6 +47,87 @@ export function Manage({ data, save, page, selected, pick }: Props) {
             ? s.bus
             : index;
       if (table !== "buses" && selected >= 0 && bus !== selected) return null;
+      if (drivers) {
+        const stops = data.stops
+          .filter(
+            (o) =>
+              o.bus === index &&
+              data.pupils.some((p) => !p.archived && p.stop === o.id),
+          )
+          .sort((a, b) => a.time.localeCompare(b.time));
+        const status = !b.active
+          ? "Maintenance"
+          : b.riders
+            ? "In service"
+            : "Standby";
+        const terms = [
+          b.driver,
+          b.phone,
+          b.id,
+          b.area,
+          status,
+          ...stops.map((o) => o.name),
+        ]
+          .join(" ")
+          .toLowerCase();
+        if (
+          !terms
+            .replace(/\s/g, "")
+            .includes(query.toLowerCase().replace(/\s/g, ""))
+        )
+          return null;
+        return (
+          <section key={b.id} className="driverCard">
+            <div className="flex items-center gap-3">
+              <span className="tile">
+                <ContactRound size={20} />
+              </span>
+              <div className="grow min-w-0">
+                <strong>{b.driver}</strong>
+                <p>{b.phone || "No contact saved"}</p>
+              </div>
+              <button
+                type="button"
+                aria-label={"Edit " + b.driver}
+                className="p-2"
+                onClick={() => open(index)}
+              >
+                <Pencil size={16} />
+              </button>
+            </div>
+            <div className="flex items-center gap-2 flex-wrap">
+              <BusFront size={18} color={b.color} />
+              <b>{b.id}</b>
+              <span>· {b.area}</span>
+              <span
+                className={
+                  "ml-auto chip " + (status === "In service" ? "done" : "off")
+                }
+              >
+                {status}
+              </span>
+            </div>
+            <p>
+              {b.riders} / {b.seats} seats · Next service{" "}
+              {b.service || "not set"}
+            </p>
+            {stops.length ? (
+              <details>
+                <summary>
+                  {stops.length} pickup stops · Starts {stops[0].time}
+                </summary>
+                {stops.map((o) => (
+                  <p key={o.id}>
+                    {o.time} · {o.name}
+                  </p>
+                ))}
+              </details>
+            ) : (
+              <p>No pickups assigned</p>
+            )}
+          </section>
+        );
+      }
       const fields =
         table === "pupils"
           ? [
@@ -108,6 +200,9 @@ export function Manage({ data, save, page, selected, pick }: Props) {
         time: read("time"),
         bus: +read("bus"),
       };
+    } else if (drivers) {
+      next.buses[index].driver = read("driver");
+      next.buses[index].phone = read("phone");
     } else
       next.buses[index] = {
         ...b,
@@ -147,7 +242,10 @@ export function Manage({ data, save, page, selected, pick }: Props) {
         <span className="inline-flex gap-2 items-center text-gray-500">
           <Search size={16} />
           <input
-            placeholder="Search records"
+            placeholder={
+              drivers ? "Search driver, phone, bus or stop" : "Search records"
+            }
+            aria-label={drivers ? "Search drivers" : "Search records"}
             value={query}
             onChange={(e) => search(e.target.value)}
           />
@@ -183,29 +281,40 @@ export function Manage({ data, save, page, selected, pick }: Props) {
           </button>
         )}
       </div>
-      <div className="row bg-emerald-50/60">
-        <p>{rows.length} records · Synthetic data only · Demo workspace</p>
-        <button
-          className="flex gap-1 items-center"
-          onClick={() => {
-            if (
-              confirm(
-                "Discard all demo changes and restore the original 160 students?",
-              )
-            ) {
-              save(initial);
-              pick(-1);
-              search("");
-              toggle(false);
-            }
-          }}
-        >
-          <RotateCcw size={14} />
-          Reset demo
-        </button>
-      </div>
+      {drivers ? (
+        <p className="px-5 pb-4">
+          {rows.length} of {buses.length} assignments · Edits apply to the next
+          dispatch session.
+        </p>
+      ) : (
+        <div className="row bg-emerald-50/60">
+          <p>{rows.length} records · Synthetic data only · Demo workspace</p>
+          <button
+            className="flex gap-1 items-center"
+            onClick={() => {
+              if (
+                confirm(
+                  "Discard all demo changes and restore the original 160 students?",
+                )
+              ) {
+                save(initial);
+                pick(-1);
+                search("");
+                toggle(false);
+              }
+            }}
+          >
+            <RotateCcw size={14} />
+            Reset demo
+          </button>
+        </div>
+      )}
       {rows.length ? (
-        rows
+        drivers ? (
+          <div className="driverGrid">{rows}</div>
+        ) : (
+          rows
+        )
       ) : (
         <p className="p-8">
           No matching records. Try another bus or search term.
@@ -227,7 +336,7 @@ export function Manage({ data, save, page, selected, pick }: Props) {
                   : table === "pupils" && p.archived
                     ? "Restore"
                     : "Edit"}{" "}
-                {title} {table === "buses" && b.id}
+                {drivers ? "driver ·" : title} {table === "buses" && b.id}
               </strong>
               <button
                 type="button"
@@ -334,50 +443,58 @@ export function Manage({ data, save, page, selected, pick }: Props) {
                     defaultValue={b.phone}
                   />
                 </label>
-                <label>
-                  Passenger seats
-                  <input
-                    required
-                    type="number"
-                    name="seats"
-                    min="1"
-                    max="100"
-                    defaultValue={b.seats}
-                  />
-                </label>
-                <label>
-                  Diesel mileage (km/L)
-                  <input
-                    required
-                    type="number"
-                    name="mileage"
-                    min="0.1"
-                    max="50"
-                    step=".1"
-                    defaultValue={b.mileage}
-                  />
-                </label>
-                <label>
-                  <input
-                    type="checkbox"
-                    name="active"
-                    defaultChecked={b.active}
-                  />{" "}
-                  In service (untick while under maintenance)
-                </label>
-                <label>
-                  Next service date
-                  <input type="date" name="service" defaultValue={b.service} />
-                </label>
-                <label>
-                  Maintenance notes
-                  <input
-                    maxLength={80}
-                    name="notes"
-                    placeholder="e.g. brake check booked"
-                    defaultValue={b.notes}
-                  />
-                </label>
+                {!drivers && (
+                  <>
+                    <label>
+                      Passenger seats
+                      <input
+                        required
+                        type="number"
+                        name="seats"
+                        min="1"
+                        max="100"
+                        defaultValue={b.seats}
+                      />
+                    </label>
+                    <label>
+                      Diesel mileage (km/L)
+                      <input
+                        required
+                        type="number"
+                        name="mileage"
+                        min="0.1"
+                        max="50"
+                        step=".1"
+                        defaultValue={b.mileage}
+                      />
+                    </label>
+                    <label>
+                      <input
+                        type="checkbox"
+                        name="active"
+                        defaultChecked={b.active}
+                      />{" "}
+                      In service (untick while under maintenance)
+                    </label>
+                    <label>
+                      Next service date
+                      <input
+                        type="date"
+                        name="service"
+                        defaultValue={b.service}
+                      />
+                    </label>
+                    <label>
+                      Maintenance notes
+                      <input
+                        maxLength={80}
+                        name="notes"
+                        placeholder="e.g. brake check booked"
+                        defaultValue={b.notes}
+                      />
+                    </label>
+                  </>
+                )}
               </>
             )}
             {error && (
