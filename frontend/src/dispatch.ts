@@ -7,6 +7,8 @@ export type Child = Omit<Records["pupils"][number], "archived"> & {
   status: string;
   events: { text: string; at: number }[];
   drop?: number;
+  stopTime?: string;
+  dropTime?: string;
   consent?: boolean;
   footprint?: number;
   shared?: boolean;
@@ -14,6 +16,7 @@ export type Child = Omit<Records["pupils"][number], "archived"> & {
   request?: {
     uid: string;
     stage: string;
+    preferred?: string;
     origin: string;
     target: string;
     name: string;
@@ -49,7 +52,7 @@ export type State = {
   child: Child;
   stop: Stop;
   driver: string;
-  choices: Stop[];
+  choices: (Stop & { available: number })[];
   key?: string;
   token?: string;
 };
@@ -59,6 +62,7 @@ export type Action = {
   action: string;
   seats?: number;
   target?: string;
+  preferred?: string;
   decision?: string;
   request_id?: string;
   checked?: boolean;
@@ -193,7 +197,10 @@ export async function dispatch(key: string, c?: Action): Promise<State> {
         break;
       case "submit":
         if (child.request) throw Error("Request pending");
+        if (role === "student" && !c.note?.trim())
+          throw Error("Enter a reason");
         child.request = {
+          preferred: c.preferred,
           uid: String(at),
           name: c.name!,
           grade: c.grade!,
@@ -201,7 +208,7 @@ export async function dispatch(key: string, c?: Action): Promise<State> {
           note: c.note!,
           origin: role,
           target: c.target!,
-          stage: role === "parent" ? "school" : "parent",
+          stage: "school",
         };
         log(
           child,
@@ -212,22 +219,32 @@ export async function dispatch(key: string, c?: Action): Promise<State> {
             child.request.stage,
         );
         break;
-      case "guardian":
       case "review": {
         const req = child.request;
         if (
           !req ||
           req.uid !== c.request_id ||
-          req.stage !== (role === "admin" ? "school" : "parent")
+          role !== "admin" ||
+          req.stage !== "school"
         )
           throw Error("Invalid approval stage");
         if (c.decision === "reject") {
           if (!c.note) throw Error("Provide a reason");
           delete child.request;
-        } else if (role === "parent") req.stage = "school";
-        else {
+        } else {
           if (!c.checked || d.trips.some((x) => x !== "Ready"))
             throw Error("Review before starting trips");
+          const bus = d.stops.find((o) => o.id === req.stop)!.bus;
+          const field = req.target === "pickup" ? "stop" : "drop";
+          if (
+            d.pupils.filter(
+              (p) =>
+                p !== child &&
+                d.stops.find((o) => o.id === p[field])?.bus === bus,
+            ).length >= d.buses[bus].seats
+          )
+            throw Error("No available seats for that stop.");
+          child[field === "stop" ? "stopTime" : "dropTime"] = req.preferred;
           if (req.target === "pickup") {
             child.stop = req.stop;
             d.version++;
@@ -312,7 +329,13 @@ export async function dispatch(key: string, c?: Action): Promise<State> {
     drop: d.stops.find((o) => o.id === child.drop)!.name,
     stop,
     driver: d.drivers[stop.bus],
-    choices: d.stops,
+    choices: d.stops.map((o) => ({
+      ...o,
+      available:
+        d.buses[o.bus].seats -
+        group(o.bus).filter((p) => ["Waiting", "Boarded"].includes(p.status))
+          .length,
+    })),
   });
 }
 

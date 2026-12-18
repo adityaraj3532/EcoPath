@@ -68,6 +68,7 @@ class Command(Model):
     present: bool = False
     decision: Literal["approve", "reject"] | None = None
     target: Literal["pickup", "drop-off"] = "pickup"
+    preferred: str | None = Field(default=None, pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
     request_id: str = ""
     seats: int = Field(default=0, ge=0, le=7)
     checked: bool = False
@@ -276,11 +277,8 @@ def view(d, role, i):
     p = d["pupils"][i]
     stop = assignment(d, p)
     bus = stop["bus"]
-    choices = (
-        [{"id": s["id"], "name": s["name"]} for s in d["stops"].values()]
-        if role in ("student", "parent")
-        else []
-    )
+    availability = [metrics(d, n)["available"] for n in range(8)]
+    choices = [dict(s, available=availability[s["bus"]]) for s in d["stops"].values()]
     return dict(
         base,
         child={
@@ -351,7 +349,7 @@ def act(cmd: Command, x_dispatch: str = Header()):
             "admin": ["invite", "mark", "publish", "review", "close"],
             "driver": ["gps", "stop", "ride", "begin", "end", "report"],
             "student": ["submit"],
-            "parent": ["submit", "guardian", "consent", "match"],
+            "parent": ["submit", "consent", "match"],
         }
         require(a in allowed[role], "Permission denied", 403)
         people = d["pupils"]
@@ -371,20 +369,25 @@ def act(cmd: Command, x_dispatch: str = Header()):
             token = token_urlsafe(32)
             d["links"][token] = pair
             return {"token": token}
-        if a in ("submit", "guardian", "review"):
+        if a in ("submit", "review"):
             p = people.get(cmd.id if role == "admin" else i)
             require(p is not None)
             if a == "submit":
                 require(not p.get("request"), "Complete the existing request first.")
                 require(cmd.name and cmd.grade and cmd.stop in d["stops"])
+                require(
+                    role != "student" or cmd.note.strip(),
+                    "Enter a reason for the change.",
+                )
                 req = dict(
+                    preferred=cmd.preferred,
                     uid=token_urlsafe(12),
                     name=cmd.name,
                     grade=cmd.grade,
                     note=cmd.note,
                     stop=cmd.stop,
                     target=cmd.target,
-                    stage="school" if role == "parent" else "parent",
+                    stage="school",
                     origin=role,
                 )
                 p["request"] = req
@@ -394,7 +397,7 @@ def act(cmd: Command, x_dispatch: str = Header()):
                 require(
                     req
                     and req["uid"] == cmd.request_id
-                    and req["stage"] == ("school" if role == "admin" else "parent")
+                    and req["stage"] == "school"
                     and cmd.decision,
                     "Request no longer awaits your decision.",
                 )
@@ -402,9 +405,6 @@ def act(cmd: Command, x_dispatch: str = Header()):
                     require(cmd.note, "Provide a rejection reason.")
                     text = f"{role.title()} rejected {req['target']}: {cmd.note}"
                     del p["request"]
-                elif role == "parent":
-                    req["stage"] = "school"
-                    text = "Parent approved · awaiting school"
                 else:
                     require(
                         cmd.checked and req["stop"] in roads["ids"][1:],
@@ -428,10 +428,13 @@ def act(cmd: Command, x_dispatch: str = Header()):
                         dissolve(d, p)
                     p.update(name=req["name"], grade=req["grade"])
                     p[field] = req["stop"]
+                    p[field + "Time"] = req["preferred"]
                     if field == "stop":
                         d["published"] = False
                         d["version"] += 1
                     text = f"School approved {req['target']} · {dest['name']}"
+                    if req["preferred"]:
+                        text += " · preferred " + req["preferred"]
                     del p["request"]
             log(p, text)
             d["audit"].insert(

@@ -39,7 +39,10 @@ def test_portals(monkeypatch):
     assert "P1" not in read(student).text
     assert post(parent, "mark", ids=[1], present=True, version=0).status_code == 403
     assert post(student, "gps", lat=28, lng=77).status_code == 403
-    assert post(student, "submit", name="A", grade="6A", stop=1).status_code == 200
+    assert (
+        post(student, "submit", name="A", grade="6A", stop=1, note="Moved").status_code
+        == 200
+    )
     assert read(key).json()["pupils"][0]["request"]["name"] == "A"
     assert post(key, "mark", ids=[1], present=True, version=0).status_code == 200
     assert post(driver, "ride", id=1).status_code == 409
@@ -64,7 +67,7 @@ def test_portals(monkeypatch):
     assert read(driver).status_code == 403
 
 
-def test_two_stage_authorization_and_carpool():
+def test_admin_authorization_and_carpool():
     key = client.post(
         path,
         json=dict(
@@ -81,6 +84,13 @@ def test_two_stage_authorization_and_carpool():
     child, parent, other = token("student"), token("parent"), token("parent", 2)
     info = dict(name="Child 1", grade="6", stop=1)
 
+    assert post(child, "submit", note="   ", **info).status_code == 409
+    assert (
+        post(child, "submit", note="Moved", preferred="25:00", **info).status_code
+        == 422
+    )
+    info.update(note="Moved", preferred="07:15")
+
     def request(user, target):
         return post(user, "submit", target=target, **info).json()["child"]["request"][
             "uid"
@@ -88,10 +98,10 @@ def test_two_stage_authorization_and_carpool():
 
     uid = request(child, "pickup")
     decision = dict(decision="approve", request_id=uid, checked=True, id=1)
-    assert post(key, "review", **decision).status_code == 409
+    assert read(key).json()["pupils"][0]["request"]["stage"] == "school"
     assert post(key, "guardian", **decision).status_code == 403
-    assert post(other, "guardian", **decision).status_code == 409
-    assert post(parent, "guardian", **decision).status_code == 200
+    assert post(other, "guardian", **decision).status_code == 403
+    assert post(parent, "guardian", **decision).status_code == 403
     assert read(child).json()["child"]["stop"] == 0
     assert (
         post(key, "review", id=1, decision="reject", request_id=uid).status_code == 409
@@ -131,4 +141,13 @@ def test_two_stage_authorization_and_carpool():
     assert read(child).json()["metrics"]["available"] == 2
     assert post(parent, "consent", decision="reject").status_code == 200
     assert not read(child).json()["child"]["shared"]
+
+    uid = request(child, "pickup")
+    decision["request_id"] = uid
+    assert post(parent, "review", **decision).status_code == 403
+    assert post(key, "review", **decision).status_code == 200
+    state = read(child).json()
+    assert state["child"]["stopTime"] == "07:15"
+    assert state["child"]["stop"] == 1
+    assert state["choices"][1]["available"] == state["metrics"]["available"] == 1
     post(key, "close")

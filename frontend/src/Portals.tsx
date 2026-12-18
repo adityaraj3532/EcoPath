@@ -161,6 +161,8 @@ function Profile({ s, act }: { s: State; act: Act }) {
   const p = s.child;
   const [stop, choose] = useState(p.request?.stop ?? p.stop),
     [message, note] = useState("");
+  const [target, setTarget] = useState("pickup");
+  const pickup = target === "pickup";
   function locate() {
     if (!navigator.geolocation) {
       note("Select a pickup manually.");
@@ -202,6 +204,8 @@ function Profile({ s, act }: { s: State; act: Act }) {
         const f = new FormData(e.currentTarget);
         const name = String(f.get("name")).trim(),
           grade = String(f.get("grade")).trim();
+        if (s.role === "student" && !String(f.get("note")).trim())
+          return note("Enter a reason for the change.");
         if (!name || !grade) return note("Enter name and class.");
         if (
           await act({
@@ -209,7 +213,8 @@ function Profile({ s, act }: { s: State; act: Act }) {
             target: String(f.get("target")),
             name,
             grade,
-            note: String(f.get("note")),
+            preferred: String(f.get("preferred")) || undefined,
+            note: String(f.get("note")).trim(),
             stop,
           })
         )
@@ -219,7 +224,14 @@ function Profile({ s, act }: { s: State; act: Act }) {
       <strong>Request a transport change</strong>
       <label>
         Change
-        <select name="target">
+        <select
+          name="target"
+          value={target}
+          onChange={(e) => {
+            setTarget(e.target.value);
+            choose(e.target.value === "pickup" ? p.stop : (p.drop ?? p.stop));
+          }}
+        >
           <option value="pickup">Pickup</option>
           <option value="drop-off">Return drop-off</option>
         </select>
@@ -247,7 +259,9 @@ function Profile({ s, act }: { s: State; act: Act }) {
         <select value={stop} onChange={(e) => choose(+e.target.value)}>
           {s.choices.map((o) => (
             <option key={o.id} value={o.id}>
-              {o.name}
+              {o.name} · {label(o.bus)}{" "}
+              {pickup &&
+                " · " + o.time + " · " + o.available + " seats free today"}
             </option>
           ))}
         </select>
@@ -257,21 +271,33 @@ function Profile({ s, act }: { s: State; act: Act }) {
         Find nearest stop
       </button>
       <p>
-        Only the selected pickup is submitted. Device coordinates stay on this
+        Only the selected stop is submitted. Device coordinates stay on this
         device.
       </p>
       <label>
-        Pickup instructions
+        Preferred {pickup ? "pickup" : "return"} time
+        <input
+          key={target}
+          type="time"
+          name="preferred"
+          defaultValue={(pickup ? p.stopTime : p.dropTime) ?? ""}
+        />
+      </label>
+      <small>
+        Admin reviews your preferred time. Follow the published bus schedule
+        until it changes.
+      </small>
+      <label>
+        Reason for change {s.role === "student" ? "(required)" : "(optional)"}
         <input
           name="note"
           maxLength={120}
-          placeholder="Optional landmark"
+          required={s.role === "student"}
+          placeholder="Why do you need this change?"
           defaultValue={p.request?.note}
         />
       </label>
-      <button className="action">
-        {s.role === "parent" ? "Confirm and send to school" : "Send to parent"}
-      </button>
+      <button className="action">Send to admin</button>
       <p role="status">{message}</p>
     </form>
   );
@@ -577,6 +603,12 @@ export function Family({ token, back }: { token: string; back?: () => void }) {
                   <span>No ride scheduled today</span>
                 )}
               </section>
+              {s.child.stopTime && (
+                <b>Approved pickup preference · {s.child.stopTime}</b>
+              )}
+              {s.child.dropTime && (
+                <b>Approved return preference · {s.child.dropTime}</b>
+              )}
               {!s.child.shared && <Seats s={s} />}
               {s.child.request ? (
                 <Decision

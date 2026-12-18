@@ -15,13 +15,13 @@ export function Decision({
   const [reason, set] = useState(""),
     [checked, C] = useState(false);
   const r = p.request!;
-  const can = s.role === "admin" ? r.stage === "school" : r.stage === s.role;
+  const can = s.role === "admin" && r.stage === "school" && accept;
   const stop = (s.role === "admin" ? s.stops : s.choices).find(
     (o) => o.id === r.stop,
   );
   function decide(decision: string) {
     return act({
-      action: s.role === "admin" ? "review" : "guardian",
+      action: "review",
       id: p.id,
       request_id: r.uid,
       decision,
@@ -37,33 +37,29 @@ export function Decision({
         {p.name} · {r.target} → {stop?.name}
       </strong>
       <p>
-        {r.name} · {r.grade} · {r.note}
+        {r.name} · {r.grade} {r.note && " · Reason: " + r.note}
       </p>
-      <div className="flex gap-3">
-        <b className={r.stage === "parent" ? "text-amber-700" : ""}>
-          1 Guardian {r.stage === "school" ? "✓" : ""}
-        </b>
-        → <b>2 School</b>
-      </div>
+      <b>
+        Pending admin approval{" "}
+        {r.preferred && " · Preferred time " + r.preferred}
+      </b>
       {can && (
         <>
-          {accept && (
-            <label>
-              <input
-                type="checkbox"
-                checked={checked}
-                onChange={(e) => C(e.target.checked)}
-              />{" "}
-              I verified safe access, route and schedule · {stop?.time} · Bus{" "}
-              {(stop?.bus ?? 0) + 1}
-            </label>
-          )}
+          <label>
+            <input
+              type="checkbox"
+              checked={checked}
+              onChange={(e) => C(e.target.checked)}
+            />{" "}
+            I verified safe access, route and schedule · {stop?.time} · Bus{" "}
+            {(stop?.bus ?? 0) + 1}
+          </label>
           <button
             className="action"
-            disabled={!!accept && !checked}
-            onClick={() => (accept ? accept() : decide("approve"))}
+            disabled={!checked}
+            onClick={() => accept()}
           >
-            {accept ? "School approve" : "Parent approve"}
+            Approve change
           </button>
           <input
             value={reason}
@@ -84,6 +80,7 @@ export function Seats({ s }: { s: State }) {
   return (
     <section className="panel p-5 grid gap-3">
       <strong>
+        {s.stop && `Bus ${s.stop.bus + 1} · `}
         {m.trip} · {m.available} of {m.capacity} seats free
       </strong>
       <p>
