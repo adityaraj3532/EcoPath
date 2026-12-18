@@ -21,7 +21,7 @@ import {
   summary,
   type Plan,
 } from "./planning";
-import { reg, type Records } from "./records";
+import { reg, initial, type Records } from "./records";
 import { useLive, liveKey } from "./Portals";
 import { WINDOW, dispatch, offline } from "./dispatch";
 import { Download, RefreshCw, Search, UserX } from "lucide-react";
@@ -109,13 +109,26 @@ export function Planner({
   // baseline stays the school's current stops for an honest comparison.
   const merge = radius ? combine(raw, radius) : undefined;
   const key = JSON.stringify(raw) + radius;
-  // Savings are measured against the usual day: everyone rides on the
-  // assigned buses.
-  const baseline = orders(data, usual).map((p) => schedule(p, usual));
+  // Savings are measured against the school's original routes (before
+  // EcoPath): every rider on the bus and time first assigned to their stop.
+  // An applied schedule changes today's routes, not this comparison.
+  const original = {
+    ...data,
+    buses: data.buses.map((b, i) => ({
+      ...b,
+      active: initial.buses[i]?.active ?? b.active,
+    })),
+    stops: data.stops.map((o) => {
+      const first = initial.stops.find((v) => v.id === o.id);
+      return first ? { ...o, bus: first.bus, time: first.time } : o;
+    }),
+  };
+  const before0 = { ...inputs(original, traffic), vehicle_cost: perBus };
+  const baseline = orders(original, before0).map((p) => schedule(p, before0));
   const missing = data.pupils.some(
     (p) => !p.archived && !roads.ids.includes(p.stop),
   );
-  const issue = check(baseline, usual);
+  const issue = check(baseline, before0);
   const valid = result?.key === key ? result : undefined;
   // Combining is used only when it beat the plain plan on the last solve.
   const merged = merge?.stops && (!valid || valid.combined) ? merge : undefined;
@@ -124,7 +137,7 @@ export function Planner({
   const base = summary(baseline, data),
     after = valid && summary(valid.plan, data);
   const people = s.demand.reduce((a, n) => a + n, 0),
-    usualPeople = usual.demand.reduce((a, n) => a + n, 0);
+    usualPeople = before0.demand.reduce((a, n) => a + n, 0);
   async function applyPlan() {
     if (
       !valid ||
@@ -563,7 +576,7 @@ export function Planner({
         <section className="panel p-5 result">
           <div className="flex flex-wrap justify-between gap-3">
             <strong>{valid.source}</strong>
-            <p className="w-full">Changes below are relative to the saved routes. Applying this schedule updates that comparison.</p>
+            <p className="w-full">Savings below compare with the original fixed routes (all 10 buses, before EcoPath). Applying a schedule changes today’s routes, not this comparison.</p>
             {!issue && base.km > 0 && (
               <b className="text-emerald-700">
                 {((100 * Math.abs(base.km - after.km)) / base.km).toFixed(2)}% {after.km<=base.km?"less":"more"} distance
@@ -639,7 +652,7 @@ export function Planner({
                   {Math.round(
                     (100 * usualPeople) /
                       baseline.reduce(
-                        (n, r, i) => n + (r.length > 2 ? usual.seats[i] : 0),
+                        (n, r, i) => n + (r.length > 2 ? before0.seats[i] : 0),
                         0,
                       ),
                   )}

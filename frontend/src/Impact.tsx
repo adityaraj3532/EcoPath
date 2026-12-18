@@ -83,7 +83,7 @@ export function Impact({ price }: { price: number }) {
       ) : (
         <div aria-live="polite" className="grid gap-4">
           <p>
-            {result.count} of 240 students · {result.stops} stops · Same riders
+            {result.count} of {initial.pupils.length} students · {result.stops} stops · Same riders
             on both plans · Free-flow traffic
           </p>
           <div className="grid md:grid-cols-2 gap-5 items-center">

@@ -30,8 +30,8 @@ export type Records = typeof initial;
 /** Synthetic registration number derived from the record id. */
 export const reg = (id: number) => "EP26-" + String(id).padStart(4, "0");
 export type Table = keyof Records;
-// v4: the 140-student demo; older saves held 200 students.
-const key = "ecopath.kalyan.v1";
+// v2: the 160-student Kalyan demo; older saves held 240 students.
+const key = "ecopath.kalyan.v2";
 function load() {
   try {
     const saved = JSON.parse(localStorage.getItem(key) || "null") as Records;

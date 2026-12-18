@@ -46,7 +46,7 @@ def demo():
         "school": "B. K. Birla College",
         "city": "Kalyan",
         "synthetic": True,
-        "students": 240,
+        "students": 160,
         "buses": 10,
         "seats": 320,
     }

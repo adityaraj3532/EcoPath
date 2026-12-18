@@ -25,7 +25,9 @@ export const fleet = [
     "#5372aa",
   ][i],
   seats: [32, 32, 35, 30, 30, 32, 35, 30, 32, 32][i],
-  riders: 24,
+  // About half full, as fixed school routes often run: 160 students that
+  // the optimizer fits on half the buses.
+  riders: 16,
   stops: i < 8 ? 4 : 3,
   mileage: [6, 6.2, 5.8, 6.5, 6.3, 6, 5.7, 6.4, 6.1, 6.2][i],
   km: 0,
