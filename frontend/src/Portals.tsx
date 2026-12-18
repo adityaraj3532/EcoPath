@@ -1,6 +1,6 @@
 import { planningHeaders } from "./dispatch";
 import { ThemeButton } from "./Theme";
-import { openDemoRole } from "./dispatch";
+import { absentOn, openDemoRole } from "./dispatch";
 import { Decision, Seats } from "./Changes";
 import { validate } from "./records";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
@@ -1179,7 +1179,7 @@ function Boarding({ s, bus, query }: { s: State; bus: number; query: string }) {
 }
 type Props = {
   studentsOnly?: boolean;
-  records?: (session: ReturnType<typeof useSession>) => React.ReactNode;
+  records?: (session: ReturnType<typeof useSession> & { viewDate?: string; showDate: (date: string) => void }) => React.ReactNode;
   data: Records;
   save: (next: Records) => string;
   manage: () => void;
@@ -1241,7 +1241,11 @@ export function Portals({ data, save, manage, scope, studentsOnly, records }: Pr
     window.addEventListener("storage", syncSession);
     return () => window.removeEventListener("storage", syncSession);
   }, [scope, storage]);
-  const session = useSession(key);
+  const [chosenDate, showDate] = useState("");
+  const dispatchSession = useSession(key);
+  const attendanceState = dispatchSession.state;
+  const viewDate = attendanceState && (chosenDate === attendanceState.date ? attendanceState.date : attendanceState.nextDate);
+  const session = { ...dispatchSession, viewDate, showDate };
   const { state: s, act, error, warn, busy } = session;
   const [childId, select] = useState(0),
     [bus, B] = useState(0),
@@ -1477,6 +1481,7 @@ export function Portals({ data, save, manage, scope, studentsOnly, records }: Pr
     }
   }
   if (studentsOnly) {
+    const datedAbsences = s.pupils.filter(p => absentOn(p, viewDate!, s.date));
     const reports = s.pupils.flatMap(p => [
       ...(p.cancelled ? [{p, date:s.date}] : []),
       ...(p.absence_date === s.nextDate && !p.absence_source ? [{p, date:s.nextDate}] : []),
@@ -1489,38 +1494,25 @@ export function Portals({ data, save, manage, scope, studentsOnly, records }: Pr
         {error && <p role="alert">{error}</p>}
         {msg && <p role="status">{msg}</p>}
         <div className="grid lg:grid-cols-2 gap-4">
-          {!s.cutoffClosed && (
-            <section className="panel p-5 lg:col-span-2">
-              <strong>
-                Tomorrow’s absences · {s.nextDate} ·{" "}
-                {s.pupils.filter((p) => p.absence_date === s.nextDate).length}
-              </strong>
-              <p>
-                Routes publish at 10 PM IST. Pickups stay within 10 minutes of
-                usual. Planned arrival by 7:55 AM.
-              </p>
-              {s.pupils
-                .filter((p) => p.absence_date === s.nextDate)
-                .map((p) => (
-                  <p key={p.id}>
-                    {p.name} · {reg(p.id)} · {stopName(p.stop)}
-                  </p>
-                ))}
-            </section>
-          )}
           <section className="panel p-5 min-w-0">
-            <strong>Absent students · {absences.length}</strong>
-            <p>{s.date}</p>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <strong aria-live="polite">Absent students · {datedAbsences.length}</strong>
+              <select aria-label="Attendance date" value={viewDate}
+                onChange={e => showDate(e.target.value)}>
+                <option value={s.nextDate}>Tomorrow · {s.nextDate}</option>
+                {s.date !== s.nextDate && <option value={s.date}>Today · {s.date}</option>}
+              </select>
+            </div>
             <div className="max-h-80 overflow-auto">
-              {!absences.length && <p>No absences reported.</p>}
-              {absences.map((p) => (
+              {!datedAbsences.length && <p>No absences reported.</p>}
+              {datedAbsences.map((p) => (
                 <div key={p.id} className="py-3">
                   <b>
                     {p.name} · {reg(p.id)}
                   </b>
                   <p>
                     {p.grade} · {stopName(p.stop)} ·{" "}
-                    {p.cancelled ? "Reported absent" : "Absent"}
+                    {(viewDate === s.date ? p.cancelled : !p.absence_source) ? "Parent report" : "Absent"}
                   </p>
                 </div>
               ))}

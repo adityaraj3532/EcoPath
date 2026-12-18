@@ -112,6 +112,12 @@ export type State = {
   key?: string;
   token?: string;
 };
+export function absentOn(p: Child, date: string, activeDate: string) {
+  return date === activeDate
+    ? !p.present || p.status === "Absent" || !!p.cancelled
+    : p.absence_date === date;
+}
+
 export const offline =
   location.protocol === "file:" ||
   new URLSearchParams(location.search).get("standalone") === "1";

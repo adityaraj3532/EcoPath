@@ -9,10 +9,10 @@ import {
   Search,
   X,
 } from "lucide-react";
-import type { State, Action } from "./dispatch";
+import { absentOn, type State, type Action } from "./dispatch";
 import { validate, derive, initial, reg, type Records, type Table } from "./records";
 type Props = {
-  attendance?: { state?: State; busy: boolean; act: (a: Action) => Promise<State | undefined> };
+  attendance?: { viewDate?: string; showDate: (date: string) => void; state?: State; busy: boolean; act: (a: Action) => Promise<State | undefined> };
   school?: boolean;
   data: Records;
   save: (d: Records) => string;
@@ -53,12 +53,20 @@ export function Manage({
   }, [edit]);
   const { buses } = derive(data);
   const stopFor = (id: number) => data.stops.find((s) => s.id === id)!;
+  const live = attendance?.state;
+  const [absentOnly, filterAbsent] = useState(false);
+  const viewDate = attendance?.viewDate;
+  const absentIds = new Set(live && viewDate
+    ? live.pupils.filter(p => absentOn(p, viewDate, live.date)).map(p => p.id)
+    : []);
   const rows = data[table]
     .map((_, index) => {
       const s = data.stops[index],
         p = data.pupils[index],
         b = buses[index];
       if (table === "pupils" && p.archived !== archived) return null;
+      const marked = table === "pupils" && !archived && absentIds.has(p.id);
+      if (table === "pupils" && absentOnly && live && !marked) return null;
       const bus =
         table === "pupils"
           ? stopFor(p.stop).bus
@@ -174,9 +182,9 @@ export function Manage({
       if (!fields.join(" ").toLowerCase().includes(query.toLowerCase().trim()))
         return null;
       return (
-        <button key={index} onClick={() => {setCurrent(false); open(index)}} className="record">
-          <b style={{ borderLeft: "4px solid " + buses[bus].color }}>
-            {fields[0]}
+        <button key={index} onClick={() => {setCurrent(!!live && viewDate === live.date); open(index)}} className="record">
+          <b style={{ borderLeft: "4px solid " + (marked ? "#ef4444" : buses[bus].color) }}>
+            {marked && <small className="absenceBadge">Absent</small>} {fields[0]}
           </b>
           {fields.slice(1).map((v, i) => (
             <span key={i}>{v}</span>
@@ -198,13 +206,13 @@ export function Manage({
     if (issue) warn(issue);
     else open(undefined);
   }
-  const live = attendance?.state;
+
   const child = live?.pupils.find(row => row.id === p?.id);
   const [current, setCurrent] = useState(false);
   const date = current ? live?.date : live?.nextDate;
   const active = date === live?.date;
   const locked = active && live?.trips.some(t => t !== "Ready");
-  const absent = child && (active ? !child.present || child.status === "Absent" : child.absence_date === date);
+  const absent = child && live && date && absentOn(child, date, live.date);
   async function submit(form: FormData) {
     const next = structuredClone(data);
     const read = (k: string) => String(form.get(k) ?? "").trim();
@@ -238,7 +246,7 @@ export function Manage({
         seats: +read("seats"),
         mileage: +read("mileage"),
       };
-    if (form.has("attendance") && live && child && attendance) {
+    if (form.has("attendance") && live && child && attendance && date) {
       const present = read("attendance") === "Present";
       if (present === absent) {
         const issue = validate(next);
@@ -248,6 +256,7 @@ export function Manage({
           pickup_date: date, present,
         });
         if (!result) return warn("Attendance could not be saved. Check the pickup date and trip status.");
+        attendance.showDate(date);
         if (name === p.name && read("grade") === p.grade && +read("stop") === p.stop)
           return open(undefined);
       }
@@ -302,12 +311,19 @@ export function Manage({
             ))}
           </select>
         )}
+        {table === "pupils" && live && (
+          <label>
+            <input type="checkbox" checked={absentOnly}
+              onChange={() => {toggle(false); filterAbsent(!absentOnly)}} />{" "}
+            Absent · {viewDate}
+          </label>
+        )}
         {table === "pupils" && (
           <label>
             <input
               type="checkbox"
               checked={archived}
-              onChange={() => toggle(!archived)}
+              onChange={() => {filterAbsent(false); toggle(!archived)}}
             />{" "}
             Archived
           </label>
