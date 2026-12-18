@@ -67,7 +67,7 @@ def test_portals(monkeypatch):
     assert read(driver).status_code == 403
 
 
-def test_admin_authorization_and_carpool():
+def test_admin_authorization_and_seats():
     key = client.post(
         path,
         json=dict(
@@ -124,23 +124,9 @@ def test_admin_authorization_and_carpool():
     assert read(child).json()["drop"] == "S1"
     assert post(key, "review", **decision).status_code == 409
     assert post(key, "mark", ids=[1, 2], version=0, present=True).status_code == 200
-    post(parent, "consent", decision="approve", seats=1)
-    post(other, "consent", decision="approve")
-    pair = read(parent).json()["child"]["pair"]
-    assert "other" not in pair
-    assert (
-        post(parent, "match", decision="approve", request_id=pair["uid"]).status_code
-        == 200
-    )
     assert read(child).json()["metrics"]["available"] == 0
-    assert (
-        post(other, "match", decision="approve", request_id=pair["uid"]).status_code
-        == 200
-    )
-    assert read(child).json()["child"]["shared"]
-    assert read(child).json()["metrics"]["available"] == 2
-    assert post(parent, "consent", decision="reject").status_code == 200
-    assert not read(child).json()["child"]["shared"]
+    for action in ("consent", "match"):
+        assert post(parent, action).status_code == 422
 
     uid = request(child, "pickup")
     decision["request_id"] = uid

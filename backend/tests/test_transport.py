@@ -1,15 +1,15 @@
-from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 import json
 from fastapi.testclient import TestClient
-from backend.app import main, rides
+from backend.app import main
 
 client = TestClient(main.app)
 
 
 def test_solver():
-    scenario = json.loads((rides.database.parent / "data/replay.json").read_text())[
-        "scenario"
-    ]
+    scenario = json.loads(
+        (Path(__file__).resolve().parents[2] / "data/replay.json").read_text()
+    )["scenario"]
     response = client.post("/api/v1/optimize", json=scenario)
     assert response.status_code == 200
     seen = []
@@ -23,43 +23,9 @@ def test_solver():
     assert client.post("/api/v1/optimize", json=scenario).status_code == 422
 
 
-def test_lock(tmp_path, monkeypatch):
-    monkeypatch.setattr(rides, "database", tmp_path / "test.db")
-    trip = client.post("/api/v1/returns?capacity=1").json()
-    path = "/api/v1/returns/" + trip["id"]
-
-    def reserve(_):
-        return client.post(path + "/tickets", json={"seats": 1})
-
-    assert reserve(0).status_code == 409
-    checks = dict(expected="School", empty=True, inspected=True, schedule_clear=True)
-    assert (
-        client.post(
-            path + "/transition", json=checks, headers={"x-operator": "wrong"}
-        ).status_code
-        == 403
-    )
-    headers = {"x-operator": trip["operator"]}
-    assert (
-        client.post(
-            path + "/transition", json={**checks, "empty": False}, headers=headers
-        ).status_code
-        == 409
-    )
-    assert (
-        client.post(path + "/transition", json=checks, headers=headers).status_code
-        == 200
-    )
-    with ThreadPoolExecutor(2) as pool:
-        responses = list(pool.map(reserve, [1, 2]))
-    assert sorted(r.status_code for r in responses) == [200, 409]
-    ticket = next(r.json()["ticket"] for r in responses if r.status_code == 200)
-    assert (
-        client.delete(path + "/tickets", headers={"x-ticket": ticket}).json()[
-            "available"
-        ]
-        == 1
-    )
+def test_school_only():
+    assert client.post("/api/v1/returns").status_code == 404
+    assert not any("returns" in path for path in main.app.openapi()["paths"])
 
 
 def test_windows_bundle_and_replay():
@@ -69,7 +35,9 @@ def test_windows_bundle_and_replay():
 
     page = TestClient(app).get("/")
     assert page.status_code == 200 and "EcoPath" in page.text
-    replay = json.loads((rides.database.parent / "data/replay.json").read_text())
+    replay = json.loads(
+        (Path(__file__).resolve().parents[2] / "data/replay.json").read_text()
+    )
     scenario = replay["scenario"]
     assert sum(scenario["demand"]) == 200
     visited = []

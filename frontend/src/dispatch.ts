@@ -9,10 +9,7 @@ export type Child = Omit<Records["pupils"][number], "archived"> & {
   drop?: number;
   stopTime?: string;
   dropTime?: string;
-  consent?: boolean;
   footprint?: number;
-  shared?: boolean;
-  pair?: { uid: string; offering: boolean; metres: number; accepted: boolean };
   request?: {
     uid: string;
     stage: string;
@@ -263,10 +260,6 @@ export async function dispatch(key: string, c?: Action): Promise<State> {
         d.audit.unshift({ child: child.id, text: child.events[0].text, at });
         break;
       }
-      case "consent":
-        child.consent = c.decision === "approve";
-        log(child, "Sharing consent " + c.decision);
-        break;
       case "begin":
         if (!d.published || !group(id).length) throw Error("Publish first");
         d.trips[id] = "Active";

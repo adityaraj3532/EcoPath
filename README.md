@@ -4,7 +4,7 @@
 
 The existing Windows bundle and workspace keep their EcoRoute filenames for compatibility.
 
-A hackathon demonstration of school pickup planning and carbon reduction in Noida. Uses **synthetic records only**. Includes 200 pupils, eight diesel buses, 38 shared pickup stops and a school. The solver and route comparison are functional. Operations, guardian decisions, public rides, passenger identities and traffic are simulated.
+A hackathon demonstration of school pickup planning and carbon reduction in Noida. Uses **synthetic records only**. Includes 200 pupils, eight diesel buses, 38 shared pickup stops and a school. The solver and route comparison are functional. Operations, school approvals, pupil identities and traffic are simulated.
 
 ## Start on Windows
 
@@ -15,7 +15,7 @@ git pull --ff-only origin main
 Start-Process .\EcoRoute.html
 ```
 
-The standalone file includes the frontend, a road matrix, cached route geometry and a previously solved plan. Browser storage, downloads and local HTML access depend on device policy. No npm or Python needed. For the full solver and passenger sharing run the following from the repository root with Python 3.12.
+The standalone file includes the frontend, a road matrix, cached route geometry and a previously solved plan. Browser storage, downloads and local HTML access depend on device policy. No npm or Python needed. For the full solver run the following from the repository root with Python 3.12.
 
 ```powershell
 python -m venv .venv
@@ -31,8 +31,6 @@ Visit http://127.0.0.1:8000/#demo and http://127.0.0.1:8000/docs. Use an approve
 2. Open **Students** to add, archive or restore a pupil. Edit a stop or bus and try reducing seating below the passenger count. Newly added stops without a cached location cannot enter road planning. Use the built-in mapped stops for the demo.
 3. Open **Optimize** and run **Optimize routes**. Toggle Original and Optimized, inspect times and download the optimized schedule CSV. Apply schedule updates the bus and time on each used stop after confirmation. Reset demo in Students restores starter records.
 4. Open **Simulator** to try severe congestion, remove a bus or add 70 riders to demonstrate infeasibility. The simulator cannot apply a schedule. **Analytics** compares diesel use and operating-day fuel spend. Price is shared across tabs.
-5. **Carpool** suggests non-overlapping pairs among simulated opt-ins with compatible times, nearby stops and short detours. Tick both guardian approvals and confirm. Exclude confirmed pairs in Simulator to examine changes to bus demand. No private-car emissions savings are claimed.
-6. **Public rides** starts a separate, simulated 32-seat empty-return duty. Confirm school drop-off, zero pupils onboard, inspection and timing before switching modes. In server mode open the passenger view to book or cancel a ride without access to the operator key. Finish the public trip with the second checklist. Trip completion retires tickets. Offline uses a local role-play, with no shared inventory or server verification.
 
 ## Calculation notes
 
@@ -58,7 +56,6 @@ Vite serves http://localhost:5173 and proxies /api to port 8000. Run npm run bui
 
 No credentials are needed for demo mode. To connect a **test** Supabase project apply supabase/migrations in filename order, then supabase/seed.sql. Create an email user in Supabase Auth and insert a profiles row with that user's UUID, role admin and the seeded school UUID. Copy .env.example to .env and provide the URL and publishable key only. Never use privileged keys here. Restart FastAPI, sign in and explicitly save edits. Sessions use in-memory tokens. The transport_snapshot RPC checks the authenticated administrator, locks their school, checks revision and rejects over-capacity assignments. This competition schema assumes the eight Noida buses and fixed pickup IDs. Anonymous demo changes use browser storage independently. The demo API's summary endpoint returns initial totals.
 
-The booking simulation uses a separate SQLite database, random operator and ticket capabilities, and serialized reservations. Passenger links are for the same reachable host and are subject to the host's own access controls. It models one direct corridor and relies on operator attestations. There is no identity verification, live boarding check, payment, public transport authorization or operational safeguarding certification. Do not deploy for real passenger or child transport.
 
 ## VS Code
 
@@ -74,7 +71,7 @@ Open the server at /#admin or select School portals on the overview. Use only sy
 2. **Invitations** — Choose a student or bus and select the corresponding portal button. Preview it in place, open another tab or copy the private link. The link grants access to one role and one child or bus. A new link for the same role and subject revokes the previous one. Links are bearer credentials. Share them privately. Opening a link on another device requires that device to have access to the same HTTPS server. A localhost URL works on the same computer only. The private Cloud preview is owner-only.
 3. **Student and parent** — Select pickup or return drop-off, a mapped stop and an optional preferred time. Students must give a reason. Requests go directly to the admin. Approved times are daily preferences and do not override shared stop schedules. Seat counts reflect today’s reservations. A rejection requires a reason and preserves the schedule. An administrator must separately verify route, safety and timing and approve the exact pending request. The server checks capacity and blocks changes after trips start. Re-optimize and publish after pickup approval. The return location is a daily record, not afternoon navigation. Invitations are demo access credentials. Never share them publicly.
 4. **Driver** — After publication, start a trip, then share GPS on a stationary bus device using HTTPS or localhost. The latest position appears in authorized views only while active and fresh (60 seconds). Confirm boarding, absences and school arrivals. Report delays or incidents. End trip once every passenger is accounted for. This clears the position. Segment availability reserves a seat from pickup through arrival. Boarding converts a reservation to onboard occupancy without consuming another seat.
-5. **Family** — See the assigned stop, estimated pickup time, available seats, estimated passenger emissions and current-day timeline. Updates poll every five seconds. Approaching alerts use a 500 m straight-line radius. ETA is scheduled time plus driver-reported delay. The emissions estimate divides trip diesel emissions equally among assigned riders. Guardian matching in the connected demo accepts an offer of spare seats and pairs two consenting households. Both must separately accept a proposed ride before bus reservations are released. Re-optimize after confirmation or withdrawal. The separate Carpool simulator uses fictional approvals.
+5. **Family** — See the assigned stop, estimated pickup time, available seats, estimated passenger emissions and current-day timeline. Updates poll every five seconds. Approaching alerts use a 500 m straight-line radius. ETA is scheduled time plus driver-reported delay. The emissions estimate divides trip diesel emissions equally among assigned riders.
 6. **Offline** — EcoRoute.html supports single-tab portal previews, attendance, local planning and simulated status updates. It cannot share GPS or synchronize with other devices. Reloading clears the rehearsal.
 
 This is not a production identity, custody or location monitoring service. Real deployment requires verified guardian and driver accounts, authenticated enrollment, transport and privacy safeguards, secure hosting, retention controls and durable storage. Do not enter real children's data.

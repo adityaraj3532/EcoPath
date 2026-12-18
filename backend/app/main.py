@@ -59,10 +59,6 @@ async def profile(credentials: HTTPAuthorizationCredentials = Depends(HTTPBearer
 from .planner import solve
 
 app.post("/api/v1/optimize")(solve)
-from .rides import router
-
-app.include_router(router)
-
 from .dispatch import router as dispatch_router
 
 app.include_router(dispatch_router)

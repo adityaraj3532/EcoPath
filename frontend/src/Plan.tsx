@@ -188,12 +188,10 @@ export function Planner({
   save,
   focusBus,
   data,
-  excluded,
   paused,
   price,
 }: {
   data: Records;
-  excluded: number[];
   paused: boolean;
   price: number;
   page: number;
@@ -204,13 +202,12 @@ export function Planner({
     [limit, Lm] = useState(60),
     [offline, O] = useState(-1),
     [extra, E] = useState(0),
-    [pool, P] = useState(false),
     [bus, B] = useState(focusBus),
     [before, A] = useState(false);
   const [busy, W] = useState(false),
     [message, M] = useState(""),
     [result, R] = useState<{ plan: Plan; source: string; key: string }>();
-  const s = inputs(data, pool ? excluded : [], traffic, limit, offline, extra);
+  const s = inputs(data, traffic, limit, offline, extra);
   const key = JSON.stringify(s);
   const baseline = orders(data, s).map((p) => schedule(p, s));
   const missing = data.pupils.some(
@@ -365,10 +362,6 @@ export function Planner({
               onChange={(e) => E(+e.target.value)}
             />
           </label>
-          <label className="md:col-span-2">
-            <input type="checkbox" checked={pool} onChange={() => P(!pool)} />{" "}
-            Exclude confirmed carpools ({excluded.length}) · {people} bus riders
-          </label>
           <button className="action md:col-span-2 justify-center" onClick={run}>
             <Sparkles size={17} />
             {busy ? "Finding a feasible schedule…" : "Optimize routes"}
@@ -400,7 +393,7 @@ export function Planner({
                 distance
               </b>
             )}
-            {page === 6 && !pool && !extra && offline === -1 && !before && (
+            {page === 6 && !extra && offline === -1 && !before && (
               <button className="action" onClick={applyPlan}>
                 Apply schedule
               </button>

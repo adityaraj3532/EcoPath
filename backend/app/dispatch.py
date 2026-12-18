@@ -59,8 +59,6 @@ class Command(Model):
         "begin",
         "end",
         "report",
-        "consent",
-        "match",
     ]
     role: Literal["student", "parent", "driver"] = "parent"
     id: int = 0
@@ -70,7 +68,6 @@ class Command(Model):
     target: Literal["pickup", "drop-off"] = "pickup"
     preferred: str | None = Field(default=None, pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
     request_id: str = ""
-    seats: int = Field(default=0, ge=0, le=7)
     checked: bool = False
     delay: int = Field(default=0, ge=0, le=120)
     version: int = -1
@@ -151,66 +148,7 @@ def assignment(d, p):
 
 
 def bus_rider(p):
-    return p["present"] and not p.get("shared")
-
-
-def propose(d):
-    available = [
-        p
-        for p in d["pupils"].values()
-        if p["present"]
-        and p.get("consent")
-        and not p.get("pair")
-        and p["stop"] in roads["ids"][1:]
-    ]
-    for driver in available:
-        if not driver["offer"] or driver.get("pair"):
-            continue
-        options = []
-        for guest in available:
-            if (
-                guest == driver
-                or guest.get("pair")
-                or guest["id"] in driver.get("declined", [])
-            ):
-                continue
-            a, b = [roads["ids"].index(p["stop"]) for p in [driver, guest]]
-            times = [
-                datetime.strptime(assignment(d, p)["time"], "%H:%M")
-                for p in (driver, guest)
-            ]
-            if (
-                abs((times[0] - times[1]).total_seconds()) <= 600
-                and roads["d"][a][b] <= 1500
-                and roads["t"][a][b] + roads["t"][b][0] - roads["t"][a][0] <= 600
-            ):
-                options.append((roads["d"][a][b], guest["id"]))
-        if options:
-            metres, idx = min(options)
-            guest = d["pupils"][idx]
-            token = token_urlsafe(12)
-            for p, other in [(driver, guest), (guest, driver)]:
-                p["pair"] = dict(
-                    uid=token,
-                    other=other["id"],
-                    offering=p == driver,
-                    metres=round(metres),
-                    accepted=False,
-                )
-                log(p, "Shared ride proposed · both guardians must approve")
-
-
-def dissolve(d, p):
-    if not p.get("pair"):
-        return
-    peer = d["pupils"][p["pair"]["other"]]
-    for child, other in [(peer, p), (p, peer)]:
-        child.pop("pair", None)
-        child.setdefault("declined", []).append(other["id"])
-        child["shared"] = False
-        log(child, "Shared ride cancelled")
-    d["version"] += 1
-    d["published"] = False
+    return p["present"]
 
 
 def riders(d, bus):
@@ -281,11 +219,7 @@ def view(d, role, i):
     choices = [dict(s, available=availability[s["bus"]]) for s in d["stops"].values()]
     return dict(
         base,
-        child={
-            **{k: v for k, v in p.items() if k not in ("declined", "pair")},
-            "pair": {k: v for k, v in p.get("pair", {}).items() if k != "other"}
-            or None,
-        },
+        child=p,
         drop=d["stops"][p["drop"]]["name"],
         metrics={**metrics(d, bus), "segments": []},
         choices=choices,
@@ -349,7 +283,7 @@ def act(cmd: Command, x_dispatch: str = Header()):
             "admin": ["invite", "mark", "publish", "review", "close"],
             "driver": ["gps", "stop", "ride", "begin", "end", "report"],
             "student": ["submit"],
-            "parent": ["submit", "consent", "match"],
+            "parent": ["submit"],
         }
         require(a in allowed[role], "Permission denied", 403)
         people = d["pupils"]
@@ -424,8 +358,6 @@ def act(cmd: Command, x_dispatch: str = Header()):
                     require(
                         count < d["seats"][bus], "No available seats for that stop."
                     )
-                    if field == "stop":
-                        dissolve(d, p)
                     p.update(name=req["name"], grade=req["grade"])
                     p[field] = req["stop"]
                     p[field + "Time"] = req["preferred"]
@@ -480,38 +412,6 @@ def act(cmd: Command, x_dispatch: str = Header()):
                         at=int(time() * 1000),
                     ),
                 )
-        if a in ("consent", "match"):
-            require(
-                cmd.decision and all(t == "Ready" for t in d["trips"]),
-                "Sharing changes locked during journeys.",
-            )
-            p = people[i]
-            if a == "consent":
-                dissolve(d, p)
-                p["consent"] = cmd.decision == "approve"
-                p["offer"] = cmd.seats if p["consent"] else 0
-                log(
-                    p,
-                    (
-                        "Guardian opted in to matching"
-                        if p["consent"]
-                        else "Guardian withdrew consent"
-                    ),
-                )
-            else:
-                require(p.get("pair") and p["pair"]["uid"] == cmd.request_id)
-                peer = people[p["pair"]["other"]]
-                if cmd.decision == "reject":
-                    dissolve(d, p)
-                else:
-                    p["pair"]["accepted"] = True
-                    if peer["pair"]["accepted"] and not p.get("shared"):
-                        for child in (p, peer):
-                            child["shared"] = True
-                            log(child, "Shared ride confirmed by both guardians")
-                        d["published"] = False
-                        d["version"] += 1
-            propose(d)
         if a in ["mark", "publish"]:
             require(
                 cmd.version == d["version"],
@@ -526,11 +426,9 @@ def act(cmd: Command, x_dispatch: str = Header()):
                 for k in cmd.ids:
                     p = people[k]
                     if p["present"] != cmd.present:
-                        dissolve(d, p)
                         p["present"] = cmd.present
                         log(p, "Present" if cmd.present else "Absent")
                 d["published"] = False
-                propose(d)
             else:
                 used = {p["stop"] for p in people.values() if bus_rider(p)}
                 changes = verified_stops(d, cmd.plan)

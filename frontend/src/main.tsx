@@ -8,7 +8,6 @@ import {
 import { type Role } from "./dispatch";
 import { Family, demoPortal } from "./Portals";
 import { initial, validate, type Admin, type Records } from "./records";
-import { Rides } from "./Sharing";
 import { Dashboard } from "./Dashboard";
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -124,13 +123,6 @@ function App() {
   }
   if (/^#portal\/[A-Za-z0-9_-]+$/.test(location.hash))
     return <Family token={location.hash.slice(8)} />;
-  if (/^#ride\/[A-Za-z0-9_-]+$/.test(location.hash))
-    return (
-      <main className="dash max-w-xl p-5 mx-auto">
-        <h1>EcoPath</h1>
-        <Rides guest={location.hash.slice(6)} />
-      </main>
-    );
   if (demo || school)
     return (
       <Dashboard

@@ -15,7 +15,6 @@ export function clock(seconds: number) {
 }
 export function inputs(
   data: Records,
-  excluded: number[] = [],
   traffic = 1,
   limit = 60,
   offline = -1,
@@ -25,10 +24,7 @@ export function inputs(
     .slice(1)
     .map((id) => data.stops.find((s) => s.id === id)!);
   const demand = stops.map(
-    (s) =>
-      data.pupils.filter(
-        (p) => !p.archived && !excluded.includes(p.id) && p.stop === s.id,
-      ).length,
+    (s) => data.pupils.filter((p) => !p.archived && p.stop === s.id).length,
   );
   for (let k = 0; k < extra; k++) demand[k % demand.length]++;
   return {

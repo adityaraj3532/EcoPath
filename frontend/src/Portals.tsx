@@ -586,11 +586,7 @@ export function Family({ token, back }: { token: string; back?: () => void }) {
                   {s.child.present ? "Present" : "Not marked present"}
                 </small>
                 <h2>{s.child.name}</h2>
-                {s.child.shared ? (
-                  <b>
-                    Shared ride confirmed · {s.stop.time} · {s.stop.name}
-                  </b>
-                ) : s.child.present ? (
+                {s.child.present ? (
                   <>
                     <b>
                       {s.published ? "Assigned" : "Provisional"} ·{" "}
@@ -610,7 +606,7 @@ export function Family({ token, back }: { token: string; back?: () => void }) {
               {s.child.dropTime && (
                 <b>Approved return preference · {s.child.dropTime}</b>
               )}
-              {!s.child.shared && <Seats s={s} />}
+              <Seats s={s} />
               {s.child.request ? (
                 <Decision
                   key={s.child.request.uid}
@@ -621,100 +617,7 @@ export function Family({ token, back }: { token: string; back?: () => void }) {
               ) : (
                 <Profile s={s} act={act} />
               )}
-              {s.role === "parent" && !offline && (
-                <section className="panel p-5 grid gap-3">
-                  <strong>Guardian carpool matching</strong>
-                  <p>
-                    Today’s demo · One match per vehicle, within 1.5 km and 10
-                    minutes. Both households must confirm before bus seats are
-                    released.
-                  </p>
-                  {!s.child.consent ? (
-                    <form
-                      className="grid gap-3"
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        act({
-                          action: "consent",
-                          decision: "approve",
-                          seats: Number(
-                            new FormData(e.currentTarget).get("offer"),
-                          ),
-                        });
-                      }}
-                    >
-                      <label>
-                        Spare passenger seats
-                        <select name="offer">
-                          <option value="0">Looking for a ride</option>
-                          {[1, 2, 3, 4, 5, 6, 7].map((n) => (
-                            <option key={n} value={n}>
-                              Offer {n} · private vehicle
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                      <button className="action">Allow matching</button>
-                    </form>
-                  ) : (
-                    <>
-                      {s.child.pair ? (
-                        <>
-                          <p>
-                            {s.child.pair.offering
-                              ? "Your vehicle"
-                              : "Other household’s vehicle"}{" "}
-                            · {s.child.pair.metres} m between stops
-                          </p>
-                          {!s.child.pair.accepted ? (
-                            <button
-                              className="action"
-                              onClick={() =>
-                                act({
-                                  action: "match",
-                                  decision: "approve",
-                                  request_id: s.child.pair!.uid,
-                                })
-                              }
-                            >
-                              Approve shared ride
-                            </button>
-                          ) : (
-                            <b>
-                              {s.child.shared
-                                ? "Confirmed"
-                                : "Waiting for second guardian"}
-                            </b>
-                          )}
-                          <button
-                            onClick={() =>
-                              act({
-                                action: "match",
-                                decision: "reject",
-                                request_id: s.child.pair!.uid,
-                              })
-                            }
-                          >
-                            Decline match
-                          </button>
-                        </>
-                      ) : (
-                        <p>Waiting for a compatible present rider.</p>
-                      )}
-                      <button
-                        onClick={() =>
-                          act({ action: "consent", decision: "reject" })
-                        }
-                      >
-                        Withdraw consent
-                      </button>
-                    </>
-                  )}
-                </section>
-              )}
-              {s.child.present && !s.child.shared && (
-                <Tracker gps={s.gps} bus={s.stop.bus} />
-              )}
+              {s.child.present && <Tracker gps={s.gps} bus={s.stop.bus} />}
               <section className="panel p-5">
                 <strong>Today’s activity</strong>
                 {!s.child.events.length && <p>Waiting for attendance.</p>}
@@ -839,7 +742,7 @@ export function Portals({ data, save, manage, scope }: Props) {
       </section>
     );
   const state = s;
-  const people = s.pupils.filter((p) => p.present && !p.shared);
+  const people = s.pupils.filter((p) => p.present);
   const child = s.pupils.find((p) => p.id === childId) ?? s.pupils[0];
   const locked = s.trips.some((t) => t !== "Ready");
   const filtered = s.pupils.filter((p) =>
@@ -1111,11 +1014,9 @@ export function Portals({ data, save, manage, scope }: Props) {
                 />
                 {p.name} · {p.grade}
                 <p>
-                  {p.shared
-                    ? "Shared ride"
-                    : p.present
-                      ? label(s.stops.find((x) => x.id === p.stop)!.bus)
-                      : "—"}
+                  {p.present
+                    ? label(s.stops.find((x) => x.id === p.stop)!.bus)
+                    : "—"}
                 </p>
               </label>
             ))}

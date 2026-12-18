@@ -4,9 +4,8 @@ import { ClipboardCheck } from "lucide-react";
 import { roads as matrix } from "./planning";
 const inputsIds = matrix.ids;
 import { Planner } from "./Plan";
-import { Pool, Rides, groups } from "./Sharing";
 import { inputs, orders, schedule, distance } from "./planning";
-import { CarFront, Ticket, Waypoints } from "lucide-react";
+import { Waypoints } from "lucide-react";
 import { Count, Journey } from "./Journey";
 import { useState } from "react";
 import {
@@ -45,8 +44,6 @@ const tabs = [
   "Analytics",
   "Simulator",
   "Optimize",
-  "Carpool",
-  "Public rides",
   "Admin portal",
 ];
 const icons = [
@@ -57,8 +54,6 @@ const icons = [
   ChartColumn,
   SlidersHorizontal,
   Waypoints,
-  CarFront,
-  Ticket,
   ClipboardCheck,
 ];
 export function Dashboard({
@@ -72,7 +67,7 @@ export function Dashboard({
     matchMedia("(prefers-reduced-motion: reduce)").matches,
   );
   const [hover, preview] = useState(-1);
-  const [page, go] = useState(location.hash === "#admin" ? 9 : 0),
+  const [page, go] = useState(location.hash === "#admin" ? 7 : 0),
     [selected, pick] = useState(-1),
     [metric, change] = useState("Distance (km)"),
     [price, cost] = useState(90),
@@ -110,18 +105,6 @@ export function Dashboard({
     ...b,
     km: distance(schedule(paths[i], base)),
   }));
-  const matches = groups(data);
-  const [approved, update] = useState<string[]>(() => {
-    try {
-      if (admin) return [];
-      return JSON.parse(localStorage.getItem("approved") || "[]");
-    } catch {
-      return [];
-    }
-  });
-  const excluded = matches
-    .filter((m) => approved.includes(m.key))
-    .flatMap((m) => [m.a.id, m.b.id]);
   const active = fleet.filter((b) => b.active),
     capacity = active.reduce((n, b) => n + b.seats, 0);
   const unmapped = students.some(
@@ -265,7 +248,7 @@ export function Dashboard({
                   <button onClick={() => go(6)}>
                     Optimize routes <ArrowUpRight size={17} />
                   </button>
-                  <button className="portalJump" onClick={() => go(9)}>
+                  <button className="portalJump" onClick={() => go(7)}>
                     School portals <Users size={16} />
                   </button>
                 </div>
@@ -278,25 +261,11 @@ export function Dashboard({
               save={save}
               focusBus={page === 3 ? selected : -1}
               data={data}
-              excluded={excluded}
               price={price}
               paused={paused}
             />
           )}
           {page === 7 && (
-            <Pool
-              matches={matches}
-              approved={approved}
-              update={(v) => {
-                update(v);
-                try {
-                  if (!admin)
-                    localStorage.setItem("approved", JSON.stringify(v));
-                } catch {}
-              }}
-            />
-          )}
-          {page === 9 && (
             <Portals
               data={data}
               save={save}
@@ -307,7 +276,6 @@ export function Dashboard({
               scope={admin ? "school." + admin.name : "demo"}
             />
           )}
-          {page === 8 && <Rides />}
           {unmapped && (
             <p role="alert">
               Distance and emission estimates cover mapped stops only.
