@@ -81,7 +81,8 @@ function useSession(key: string) {
     warn("");
     try {
       const next = await dispatch(key, body);
-      if (!next.token) set(next);
+      // "close" answers with an empty object: keep the last view until the key resets.
+      if (!next.token && next.role) set(next);
       return next;
     } catch (e) {
       warn(String(e));
