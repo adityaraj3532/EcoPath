@@ -892,25 +892,46 @@ export async function dispatch(key: string, c?: Action): Promise<State> {
 
 // The synthetic demo session is shared by every tab of this browser, so a
 // driver tab and a student tab see the same bus. Real invitations are not.
-export async function openDemoRole(role: Exclude<Role, "admin">) {
-  const storage = "ecopath.kalyan.dispatch.v3.demo";
+// One demo session start at a time, shared by a background warm-up and a click.
+let starting: Promise<{ key: string; state: State }> | undefined;
+async function demoSession(storage: string) {
   let key = offline ? (drill ? "admin" : "") : localStorage.getItem(storage);
-  let state: State | undefined;
   if (key) {
     try {
-      state = await dispatch(key);
+      return { key, state: await dispatch(key) };
     } catch (e) {
       if (!(e instanceof AccessExpired)) throw e;
     }
   }
-  if (!state) {
+  starting ??= (async () => {
     const { initial } = await import("./records");
-    state = await start(initial);
-    key = state.key!;
-    if (!offline) localStorage.setItem(storage, key);
+    const first = await start(initial);
+    const made = first.key!;
+    if (!offline) localStorage.setItem(storage, made);
     // Everyone rides by default and the server publishes the daily plan.
-    state = await dispatch(key);
+    return { key: made, state: await dispatch(made) };
+  })().finally(() => (starting = undefined));
+  return starting;
+}
+// Portal links prepared in the background while the account chooser shows.
+const prepared = new Map<string, { token: string; at: number }>();
+/** Open the demo session and portal links ahead of a click. */
+export async function warmDemo() {
+  if (offline) return;
+  for (const role of ["student", "parent", "driver"] as const) {
+    const token = await openDemoRole(role, false);
+    prepared.set(role, { token, at: Date.now() });
   }
+}
+export async function openDemoRole(role: Exclude<Role, "admin">, reuse = true) {
+  const storage = "ecopath.kalyan.dispatch.v3.demo";
+  const ready = prepared.get(role);
+  // A link prepared in the last minute opens without another round trip.
+  if (reuse && ready && Date.now() - ready.at < 60000) {
+    prepared.delete(role);
+    return ready.token;
+  }
+  let { key, state } = await demoSession(storage);
   const pupil = state.pupils.find((p) => p.present) ?? state.pupils[0];
   const id =
     role === "driver"
