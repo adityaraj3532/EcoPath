@@ -655,3 +655,82 @@ button:hover .lucide-arrow-up-right {
 .dash details[open] p {
   animation: rise 0.28s;
 }
+.portal input:not([type="checkbox"]),
+.portal select {
+  display: block;
+  max-width: none !important;
+  width: 100%;
+  padding: 11px;
+  margin: 6px 0;
+  background: white;
+  border: 1px solid #c8dfd7;
+  border-radius: 10px;
+}
+.portal input[type="checkbox"] {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+.portal button:disabled {
+  opacity: 0.52;
+  cursor: not-allowed;
+}
+.portal .panel {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.portal .row {
+  padding: 12px 8px;
+}
+.portal a,
+.portal button:not(.action) {
+  color: #087a59;
+  font-weight: 750;
+}
+.portal button:not(:disabled):hover {
+  transform: translateY(-2px);
+}
+.dispatchHero {
+  background:
+    radial-gradient(ellipse at 100% 100%, #78d6aa, transparent 60%), #dcf7ed;
+  border-radius: 22px;
+  padding: 24px;
+  animation: rise 0.45s;
+}
+.dispatchHero h2 {
+  font-size: clamp(24px, 4vw, 38px);
+  font-weight: 850;
+  letter-spacing: -0.045em;
+}
+.signal {
+  background: repeating-radial-gradient(
+    circle at 50% 40%,
+    #ddf4e9 0 20px,
+    #d1eddf 21px 22px
+  );
+  display: grid;
+  justify-items: center;
+  gap: 18px;
+  padding: 48px 18px;
+  text-align: center;
+}
+.dash nav:before {
+  pointer-events: none;
+}
+.headline .portalJump {
+  background: white;
+  color: #0d4736;
+}
+@media (max-width: 740px) {
+  .headline button {
+    font-size: 12px;
+    padding: 9px;
+    gap: 4px;
+  }
+}
+.portal .leaflet-container {
+  isolation: isolate;
+}
+.portal .signal {
+  animation: rise 0.4s;
+}

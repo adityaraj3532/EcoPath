@@ -1,3 +1,5 @@
+import { Portals } from "./Portals";
+import { ClipboardCheck } from "lucide-react";
 import { roads as matrix } from "./planning";
 const inputsIds = matrix.ids;
 import { Planner } from "./Plan";
@@ -44,6 +46,7 @@ const tabs = [
   "Optimize",
   "Carpool",
   "Public rides",
+  "Admin portal",
 ];
 const icons = [
   LayoutDashboard,
@@ -55,6 +58,7 @@ const icons = [
   Waypoints,
   CarFront,
   Ticket,
+  ClipboardCheck,
 ];
 export function Dashboard({
   exit,
@@ -67,7 +71,7 @@ export function Dashboard({
     matchMedia("(prefers-reduced-motion: reduce)").matches,
   );
   const [hover, preview] = useState(-1);
-  const [page, go] = useState(0),
+  const [page, go] = useState(location.hash === "#admin" ? 9 : 0),
     [selected, pick] = useState(-1),
     [metric, change] = useState("Distance (km)"),
     [price, cost] = useState(90),
@@ -256,9 +260,14 @@ export function Dashboard({
               </span>
               <h2>{page ? tabs[page] : "Transport overview"}</h2>
               {!page && (
-                <button onClick={() => go(6)}>
-                  Optimize routes <ArrowUpRight size={17} />
-                </button>
+                <div className="flex gap-2 flex-wrap">
+                  <button onClick={() => go(6)}>
+                    Optimize routes <ArrowUpRight size={17} />
+                  </button>
+                  <button className="portalJump" onClick={() => go(9)}>
+                    School portals <Users size={16} />
+                  </button>
+                </div>
               )}
             </div>
           </div>
@@ -284,6 +293,17 @@ export function Dashboard({
                     localStorage.setItem("approved", JSON.stringify(v));
                 } catch {}
               }}
+            />
+          )}
+          {page === 9 && (
+            <Portals
+              data={data}
+              save={save}
+              manage={() => {
+                pick(-1);
+                go(1);
+              }}
+              scope={admin?.name ?? "demo"}
             />
           )}
           {page === 8 && <Rides />}

@@ -1,3 +1,4 @@
+import { Family } from "./Portals";
 import { initial, validate, type Admin, type Records } from "./records";
 import { Rides } from "./Sharing";
 import { Dashboard } from "./Dashboard";
@@ -30,7 +31,9 @@ async function api(path: string, token?: string) {
 }
 function App() {
   const [demo, openDemo] = useState(
-    location.protocol === "file:" || location.hash === "#demo",
+    location.protocol === "file:" ||
+      location.hash === "#demo" ||
+      location.hash === "#admin",
   );
   const [school, set] = useState<Admin>();
   const [show, toggle] = useState(false);
@@ -98,6 +101,8 @@ function App() {
       loading(false);
     }
   }
+  if (/^#portal\/[A-Za-z0-9_-]+$/.test(location.hash))
+    return <Family token={location.hash.slice(8)} />;
   if (/^#ride\/[A-Za-z0-9_-]+$/.test(location.hash))
     return (
       <main className="dash max-w-xl p-5 mx-auto">
@@ -195,6 +200,38 @@ function App() {
               Synthetic data · No account required
             </p>
           </form>
+          <details className="p-4 text-sm">
+            <summary className="cursor-pointer font-bold">
+              Student, parent or driver invitation
+            </summary>
+            <form
+              className="grid gap-3 mt-3"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const text = String(
+                  new FormData(e.currentTarget).get("invitation"),
+                )
+                  .trim()
+                  .split("#portal/")
+                  .pop()!;
+                if (!/^[A-Za-z0-9_-]{43}$/.test(text)) {
+                  warn("Enter the private link from your school.");
+                  return;
+                }
+                location.hash = "portal/" + text;
+                location.reload();
+              }}
+            >
+              <input
+                name="invitation"
+                type="password"
+                autoComplete="off"
+                placeholder="Paste private link"
+                required
+              />
+              <button className="action">Open my portal</button>
+            </form>
+          </details>
         </div>
       </section>
       <aside className="relative overflow-hidden rounded-[28px] hidden lg:block">
