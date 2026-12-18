@@ -32,6 +32,7 @@ import {
   type Child,
   type BusStatus,
   type BusInfo,
+  WINDOW,
 } from "./dispatch";
 import {
   inputs,
@@ -39,8 +40,8 @@ import {
   clock,
   orders,
   schedule,
-  local,
-  lean,
+  minute,
+  leanWithin,
   used,
   perBus,
   distance,
@@ -1232,6 +1233,20 @@ type Props = {
   scope: string;
 };
 let offlineKey = "";
+/** The admin's live dispatch session for this browser, if one is open. */
+export function useLive(scope = "demo") {
+  const key = offline
+    ? "admin"
+    : (() => {
+        try {
+          const store = scope === "demo" ? localStorage : sessionStorage;
+          return store.getItem("ecoroute.dispatch." + scope) || "";
+        } catch {
+          return "";
+        }
+      })();
+  return useSession(key).state;
+}
 export async function demoPortal(role: Exclude<Role, "admin">) {
   const token = await openDemoRole(role);
   if (offline) offlineKey = "admin";
@@ -1255,7 +1270,7 @@ export function Portals({ data, save, manage, scope }: Props) {
     [preview, V] = useState(""),
     [loading, W] = useState(false),
     [msg, M] = useState(""),
-    [fewer, F] = useState(true),
+
     [busFilter, BF] = useState(-1),
     [boardQuery, BQ] = useState("");
   const [issued, issuedTo] = useState("");
@@ -1313,8 +1328,8 @@ export function Portals({ data, save, manage, scope }: Props) {
         <p>Start attendance to open or invite each portal.</p>
         <p>
           Use synthetic details only. Add students before starting. Today’s
-          roster is a separate copy. Everyone starts unmarked and only present
-          students are routed.
+          roster is a separate copy. Everyone rides by default; parents report
+          absences in their portal and the routes re-plan automatically.
         </p>
         <button className="action" onClick={manage}>
           <Users />
@@ -1346,10 +1361,16 @@ export function Portals({ data, save, manage, scope }: Props) {
     stops: s.stops,
     pupils: people.map((p) => ({ ...p, archived: false })),
   };
+  // Fewest buses, pickups within WINDOW minutes of each stop's usual time.
   const scenario = {
     ...inputs(roster),
-    ...(fewer ? { vehicle_cost: perBus } : {}),
+    times: roads.ids
+      .slice(1)
+      .map((id) => minute(s.usual?.[id] ?? s.stops.find((o) => o.id === id)!.time)),
+    vehicle_cost: perBus,
+    window: WINDOW,
   };
+  const absences = s.pupils.filter((p) => p.cancelled);
   const baseline = orders(roster, scenario).map((p) => schedule(p, scenario));
   const valid = result?.version === s.version ? result : undefined;
   async function solve() {
@@ -1367,16 +1388,8 @@ export function Portals({ data, save, manage, scope }: Props) {
         const cached =
           JSON.stringify({ ...replay.scenario, ...scenario }) ===
           JSON.stringify(replay.scenario);
-        source = cached
-          ? "Cached OR-Tools"
-          : fewer
-            ? "Offline fleet reduction"
-            : "Offline insertion";
-        plan = cached
-          ? replay.plan
-          : fewer
-            ? lean(scenario, baseline)
-            : local(scenario, baseline);
+        source = cached ? "Cached OR-Tools" : "Offline fleet reduction";
+        plan = cached ? replay.plan : leanWithin(scenario, baseline).plan;
       } else {
         const res = await fetch("/api/v1/optimize", {
           method: "POST",
@@ -1386,9 +1399,9 @@ export function Portals({ data, save, manage, scope }: Props) {
         if (!res.ok) throw Error((await res.json()).detail);
         plan = await res.json();
       }
-      const problem = check(plan, scenario);
+      const problem = check(plan, { ...scenario, window: 25 } as typeof scenario);
       if (problem) throw Error(problem);
-      if (fewer && source === "OR-Tools") source = "OR-Tools · fewest buses";
+      if (source === "OR-Tools") source = "OR-Tools · fewest buses";
       R({ plan, source, version: state.version });
     } catch (e) {
       M(String(e));
@@ -1430,10 +1443,6 @@ export function Portals({ data, save, manage, scope }: Props) {
       M("");
     }
   }
-  function mark(ids: number[], present: boolean) {
-    M("");
-    act({ action: "mark", ids, present, version: state.version });
-  }
   async function accept(p: Child) {
     const next = structuredClone(data),
       record = next.pupils.find((o) => o.id === p.id);
@@ -1470,14 +1479,25 @@ export function Portals({ data, save, manage, scope }: Props) {
           {offline ? "Offline rehearsal" : "Private demo"}
         </small>
         <h2>
-          {s.pupils.filter((p) => p.present).length} / {s.pupils.length} present
+          {people.length} / {s.pupils.length} riding · {absences.length} absent
         </h2>
         <span>
           {locked
             ? "Dispatch locked · Trip started"
             : s.published
-              ? "Route published"
-              : "Attendance open · Route pending"}
+              ? s.replanned
+                ? "Re-planned automatically " +
+                  new Date(s.replanned.at).toLocaleTimeString([], {
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  }) +
+                  " · " +
+                  s.replanned.reason +
+                  " · " +
+                  s.replanned.buses +
+                  " buses"
+                : "Route published"
+              : "Route pending"}
         </span>
       </section>
       <div className="flex gap-3 flex-wrap">
@@ -1490,20 +1510,8 @@ export function Portals({ data, save, manage, scope }: Props) {
           onClick={solve}
         >
           <Route />
-          {loading ? "Planning…" : "Optimize for present students"}
+          {loading ? "Planning…" : "Re-plan now"}
         </button>
-        <label className="flex items-center gap-2">
-          <input
-            type="checkbox"
-            checked={fewer}
-            disabled={locked}
-            onChange={(e) => {
-              F(e.target.checked);
-              R(undefined);
-            }}
-          />
-          Use fewest buses (checks capacity and stop times)
-        </label>
         <button
           onClick={async () => {
             if (
@@ -1522,8 +1530,10 @@ export function Portals({ data, save, manage, scope }: Props) {
         </button>
       </div>
       <p>
-        Changes to permanent records apply next session. Changing attendance
-        invalidates the published route.{" "}
+        Changes to permanent records apply next session. When a parent reports
+        an absence before trips start, the routes re-plan automatically for the
+        fewest buses and each pickup stays within {WINDOW} minutes of its usual
+        time.{" "}
         {offline
           ? "Keep this tab open."
           : "Invitations expire at midnight India time or when this server restarts."}
@@ -1646,56 +1656,39 @@ export function Portals({ data, save, manage, scope }: Props) {
       </section>
       <div className="grid xl:grid-cols-2 gap-4 items-start">
         <section className="panel p-5 grid gap-3">
-          <strong>Attendance</strong>
+          <strong>Absences reported by parents</strong>
+          <p>
+            Nobody marks attendance here. A parent cancels the ride in their
+            portal and today’s routes re-plan on their own.
+          </p>
           <input
             placeholder="Find student or class"
             value={query}
             onChange={(e) => Q(e.target.value)}
           />
-          <div className="flex gap-4">
-            <button
-              disabled={locked}
-              onClick={() =>
-                mark(
-                  filtered.map((p) => p.id),
-                  true,
-                )
-              }
-            >
-              Mark visible present
-            </button>
-            <button
-              disabled={locked}
-              onClick={() =>
-                mark(
-                  filtered.map((p) => p.id),
-                  false,
-                )
-              }
-            >
-              Clear visible
-            </button>
-          </div>
           <div className="overflow-auto max-h-[475px]">
-            {filtered.map((p) => (
-              <label
-                key={p.id}
-                className="row cursor-pointer hover:bg-emerald-50 border-t border-gray-100"
-              >
-                <input
-                  type="checkbox"
-                  disabled={locked}
-                  checked={p.present}
-                  onChange={(e) => mark([p.id], e.target.checked)}
-                />
-                {p.name} ({reg(p.id)}) · {p.grade}
-                <p>
-                  {p.present
-                    ? label(s.stops.find((x) => x.id === p.stop)!.bus)
-                    : "—"}
-                </p>
-              </label>
-            ))}
+            {!absences.length && <p>No absences reported today.</p>}
+            {absences
+              .filter((p) => filtered.includes(p))
+              .map((p) => {
+                const when = p.events.find((e) => e.text.includes("cancelled"));
+                return (
+                  <div key={p.id} className="row border-t border-gray-100">
+                    <span>
+                      {p.name} ({reg(p.id)}) · {p.grade}
+                    </span>
+                    <p>
+                      Absent
+                      {when &&
+                        " · reported " +
+                          new Date(when.at).toLocaleTimeString([], {
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          })}
+                    </p>
+                  </div>
+                );
+              })}
           </div>
         </section>
         <div className="grid gap-4 min-w-0">

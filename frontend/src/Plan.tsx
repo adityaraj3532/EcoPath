@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import {
   MapContainer,
   TileLayer,
@@ -15,8 +15,8 @@ import {
   inputs,
   legs,
   load,
-  local,
-  lean,
+  leanWithin,
+  span,
   combine,
   used,
   perBus,
@@ -28,8 +28,10 @@ import {
   type Plan,
   type Route,
 } from "./planning";
-import type { Records } from "./records";
-import { Download, Play, Pause, Sparkles } from "lucide-react";
+import { reg, type Records } from "./records";
+import { useLive } from "./Portals";
+import { WINDOW } from "./dispatch";
+import { Download, Play, Pause, RefreshCw, Search, UserX } from "lucide-react";
 type Point = [number, number];
 function point(n: number): Point {
   return [roads.points[n][1], roads.points[n][0]];
@@ -187,6 +189,25 @@ function Track({
     </>
   );
 }
+/** Buses the admin takes out for maintenance, kept on this device. */
+type Tomorrow = { down: number[] };
+const tomorrowKey = "ecoroute.tomorrow.v1";
+function useTomorrow() {
+  const [value, set] = useState<Tomorrow>(() => {
+    try {
+      return { down: [], ...JSON.parse(localStorage.getItem(tomorrowKey) || "{}") };
+    } catch {
+      return { down: [] };
+    }
+  });
+  return [
+    value,
+    (next: Tomorrow) => {
+      set(next);
+      localStorage.setItem(tomorrowKey, JSON.stringify(next));
+    },
+  ] as const;
+}
 export function Planner({
   page,
   save,
@@ -203,13 +224,13 @@ export function Planner({
   focusBus: number;
 }) {
   const [traffic, T] = useState(1),
-    [limit, Lm] = useState(60),
-    [offline, O] = useState(-1),
-    [extra, E] = useState(0),
     [bus, B] = useState(focusBus),
     [before, A] = useState(false),
-    [goal, G] = useState("fleet"),
-    [radius, Rd] = useState(0);
+    [radius, Rd] = useState(0),
+    [query, Q] = useState(""),
+    [again, Again] = useState(0),
+    [note, N] = useState(""),
+    [tomorrow, setTomorrow] = useTomorrow();
   const [busy, W] = useState(false),
     [message, M] = useState(""),
     [result, R] = useState<{
@@ -218,20 +239,43 @@ export function Planner({
       key: string;
       combined: boolean;
     }>();
-  const fleet = goal === "fleet";
+  // Always plan for the fewest buses: each bus costs perBus metres of driving.
+  const usual = { ...inputs(data, traffic), vehicle_cost: perBus };
+  const optimize = page === 5;
+  const pupils = data.pupils.filter((p) => !p.archived);
+  // Absences come only from parents cancelling a ride in their portal.
+  const live = useLive();
+  const reported = live?.pupils?.filter((p) => p.cancelled) ?? [];
+  const absent = optimize
+    ? reported.map((p) => p.id).filter((id) => pupils.some((p) => p.id === id))
+    : [];
+  const down = optimize
+    ? tomorrow.down.filter((i) => data.buses[i]?.active)
+    : [];
+  // Today: only students still riding, only buses not in maintenance, and
+  // each pickup within WINDOW minutes of its usual time.
   const raw = {
-    ...inputs(data, traffic, limit, offline, extra),
-    ...(fleet ? { vehicle_cost: perBus } : {}),
+    ...usual,
+    window: WINDOW,
+    demand: roads.ids
+      .slice(1)
+      .map(
+        (id) =>
+          pupils.filter((p) => p.stop === id && !absent.includes(p.id)).length,
+      ),
+    seats: usual.seats.map((n, i) => (down.includes(i) ? 0 : n)),
   };
   // Optional stop combining: the solver plans the merged pickups, while the
   // baseline stays the school's current stops for an honest comparison.
   const merge = radius ? combine(raw, radius) : undefined;
   const key = JSON.stringify(raw) + radius;
-  const baseline = orders(data, raw).map((p) => schedule(p, raw));
+  // Savings are measured against the usual day: everyone rides on the
+  // assigned buses.
+  const baseline = orders(data, usual).map((p) => schedule(p, usual));
   const missing = data.pupils.some(
     (p) => !p.archived && !roads.ids.includes(p.stop),
   );
-  const issue = check(baseline, raw);
+  const issue = check(baseline, usual);
   const valid = result?.key === key ? result : undefined;
   // Combining is used only when it beat the plain plan on the last solve.
   const merged = merge?.stops && (!valid || valid.combined) ? merge : undefined;
@@ -239,11 +283,13 @@ export function Planner({
   const plan = valid && !before ? valid.plan : baseline;
   const base = summary(baseline, data),
     after = valid && summary(valid.plan, data);
-  const people = s.demand.reduce((a, n) => a + n, 0);
+  const people = s.demand.reduce((a, n) => a + n, 0),
+    usualPeople = usual.demand.reduce((a, n) => a + n, 0);
   function applyPlan() {
     if (
       !valid ||
-      check(valid.plan, s) ||
+      // Plans may have widened the pickup window when 10 minutes did not fit.
+      check(valid.plan, { ...s, window: 25 } as typeof s) ||
       !confirm(
         "Replace assigned buses and planned pickup times with this schedule?" +
           (merged?.stops
@@ -263,6 +309,7 @@ export function Planner({
         if (n > 0 && merged.into[n - 1] !== n)
           p.stop = roads.ids[merged.into[n - 1]];
       });
+    down.forEach((i) => (next.buses[i].active = false));
     valid.plan.forEach((r, i) =>
       r.slice(1, -1).forEach(([n, t]) => {
         const stop = next.stops.find((v) => v.id === roads.ids[n])!;
@@ -272,55 +319,107 @@ export function Planner({
     );
     const error = save(next);
     if (!error) {
-      R(undefined);
       A(true);
+      setTomorrow({ ...tomorrow, down: [] });
+      Again((n) => n + 1);
     }
-    M(error || "Assignments updated. Review the new schedule under Routes.");
+    M(error);
+    N(error ? "" : "Assignments updated. Review the new schedule under Routes.");
   }
+  // Admin edits clear the last confirmation; the automatic re-plan does not.
+  const change = (next: typeof tomorrow) => {
+    N("");
+    setTomorrow(next);
+  };
+  const latest = useRef(0);
   async function run() {
+    const ticket = ++latest.current;
     W(true);
     M("");
-    R(undefined);
     B(-1);
+    // Tomorrow's riders on their currently assigned buses.
+    const current = orders(data, raw).map((p) => schedule(p, raw));
     try {
       if (!people) throw Error("No students need pickup.");
       if (people > s.seats.reduce((a, n) => a + n, 0))
         throw Error("Insufficient seats for " + people + " riders.");
-      // Fewest-buses goal: one bus is worth perBus metres of driving.
+      // One bus is worth perBus metres of driving.
       const score = (p: Plan) =>
-        summary(p, data).km + (fleet ? (perBus / 1000) * used(p) : 0);
-      async function solve(sc: typeof raw) {
+        summary(p, data).km + (perBus / 1000) * used(p);
+      async function solve(sc: Parameters<typeof leanWithin>[0]) {
         let plan: Plan | undefined,
           source = "OR-Tools · new solve";
         if (location.protocol !== "file:") {
-          const response = await fetch("/api/v1/optimize", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(sc),
-            signal: AbortSignal.timeout(10000),
-          }).catch(() => null);
-          if (response?.ok) plan = await response.json();
-          else if (response?.status === 422)
-            throw Error(String((await response.json()).detail));
+          // Keep pickups near their usual time; widen only if nothing fits.
+          let detail = "";
+          for (const window of [span(sc), 15, 25].filter(
+            (w, i, a) => w >= span(sc) && a.indexOf(w) === i,
+          )) {
+            const next = { ...sc, window } as typeof sc;
+            const response = await fetch("/api/v1/optimize", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(next),
+              signal: AbortSignal.timeout(10000),
+            }).catch(() => null);
+            if (response?.ok) {
+              plan = await response.json();
+              sc = next;
+              break;
+            }
+            if (response?.status !== 422) break;
+            detail = String((await response.json()).detail);
+          }
+          if (!plan && detail) throw Error(detail);
         }
         if (!plan) {
           const cached =
             JSON.stringify({ ...replay.scenario, ...sc }) ===
             JSON.stringify(replay.scenario);
-          plan = cached
-            ? replay.plan
-            : fleet
-              ? lean(sc, baseline)
-              : local(sc, baseline);
+          if (cached) plan = replay.plan;
+          else {
+            const found = leanWithin(sc, current);
+            plan = found.plan;
+            sc = { ...sc, window: found.window } as typeof sc;
+          }
           source = cached
             ? "OR-Tools · cached replay"
-            : fleet
-              ? "Fleet reduction search"
-              : "Local insertion search";
+            : "Fleet reduction search";
         }
         const problem = check(plan, sc);
         if (problem) throw Error(problem);
-        return { plan, source };
+        const w = span(sc);
+        if (w > WINDOW)
+          source += " · pickups within " + w + " min (" + WINDOW + " min did not fit)";
+        return { plan, source, sc };
+      }
+      // The live session already re-planned for these absences: show exactly
+      // the routes the portals use when nothing else was changed here.
+      const livePlan = live?.published ? live.plan : null;
+      if (
+        livePlan &&
+        !down.length &&
+        !merge?.stops &&
+        traffic === 1 &&
+        !check(livePlan, raw)
+      ) {
+        const at = live?.replanned
+          ? new Date(live.replanned.at).toLocaleTimeString([], {
+              hour: "2-digit",
+              minute: "2-digit",
+            })
+          : "";
+        if (ticket !== latest.current) return;
+        R({
+          plan: livePlan,
+          source:
+            "Live plan in the portals" +
+            (at ? " · re-planned " + at + " · " + live!.replanned!.reason : ""),
+          key,
+          combined: false,
+        });
+        A(false);
+        return;
       }
       // Solve with and without combined stops and keep whichever is better,
       // so combining never makes the plan worse than leaving stops alone.
@@ -334,18 +433,28 @@ export function Planner({
         source += combined
           ? " · combined stops"
           : " · combining did not help, stops kept";
-      if (!combined && !issue && score(baseline) <= score(chosen)) {
-        chosen = baseline;
-        source += " · baseline retained";
+      if (!combined && !check(current, raw) && score(current) <= score(chosen)) {
+        chosen = current;
+        source += " · current routes kept";
       }
+      if (ticket !== latest.current) return;
       R({ plan: chosen, source, key, combined });
       A(false);
     } catch (e) {
+      if (ticket !== latest.current) return;
+      R(undefined);
       M(String(e).replace("Error: ", ""));
     } finally {
-      W(false);
+      if (ticket === latest.current) W(false);
     }
   }
+  // Re-plan automatically whenever attendance, maintenance or settings change.
+  useEffect(() => {
+    if (!optimize || missing) return;
+    const id = setTimeout(run, 400);
+    return () => clearTimeout(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, optimize, again, live?.version]);
   if (missing)
     return (
       <section className="panel p-6">
@@ -374,86 +483,159 @@ export function Planner({
           </span>
         </section>
       ) : (
-        <fieldset
-          disabled={busy}
-          onChange={() => M("")}
-          className="panel p-5 grid md:grid-cols-4 gap-4"
-        >
-          <label>
-            Goal
-            <select value={goal} onChange={(e) => G(e.target.value)}>
-              <option value="fleet">Fewest buses and fuel</option>
-              <option value="distance">Shortest distance only</option>
-            </select>
-          </label>
-          <label>
-            Combine nearby stops
-            <select value={radius} onChange={(e) => Rd(+e.target.value)}>
-              <option value={0}>Off · keep every stop</option>
-              <option value={400}>Within 400 m walk</option>
-              <option value={600}>Within 600 m walk</option>
-              <option value={800}>Within 800 m walk</option>
-            </select>
-          </label>
-          <label>
-            Traffic
-            <select value={traffic} onChange={(e) => T(+e.target.value)}>
-              {["Free flow", "Light", "Moderate", "Heavy", "Severe"].map(
-                (x, i) => (
-                  <option key={x} value={[1, 1.15, 1.35, 1.75, 2.2][i]}>
-                    {x}
-                  </option>
-                ),
+        <>
+          <fieldset
+            onChange={() => {
+              M("");
+              N("");
+            }}
+            className="panel p-5 grid md:grid-cols-3 gap-4 items-end"
+          >
+            <label>
+              Combine nearby stops
+              <select value={radius} onChange={(e) => Rd(+e.target.value)}>
+                <option value={0}>Off · keep every stop</option>
+                <option value={100}>Within 100 m walk</option>
+                <option value={400}>Within 400 m walk</option>
+                <option value={600}>Within 600 m walk</option>
+                <option value={800}>Within 800 m walk</option>
+              </select>
+            </label>
+            <label>
+              Traffic
+              <select value={traffic} onChange={(e) => T(+e.target.value)}>
+                {["Free flow", "Light", "Moderate", "Heavy", "Severe"].map(
+                  (x, i) => (
+                    <option key={x} value={[1, 1.15, 1.35, 1.75, 2.2][i]}>
+                      {x}
+                    </option>
+                  ),
+                )}
+              </select>
+            </label>
+            <div className="autorun" aria-live="polite">
+              <span>
+                {busy
+                  ? "Re-planning…"
+                  : valid
+                    ? "Plan updated automatically"
+                    : "Waiting for changes"}
+              </span>
+              <button type="button" onClick={run} disabled={busy}>
+                <RefreshCw size={15} className={busy ? "spin" : ""} />
+                Re-run
+              </button>
+            </div>
+          </fieldset>
+          <section className="panel p-5 grid gap-3">
+            <div className="flex flex-wrap justify-between gap-3 items-center">
+              <div>
+                <strong>Buses in maintenance</strong>
+                <p>
+                  Ticked buses get no route. Applying the plan also marks them
+                  under maintenance in Fleet.
+                </p>
+              </div>
+            </div>
+            <div className="maint">
+              {data.buses.map((b, i) => {
+                const fleetDown = !b.active;
+                return (
+                  <label key={i} className={fleetDown || down.includes(i) ? "on" : ""}>
+                    <input
+                      type="checkbox"
+                      disabled={fleetDown}
+                      checked={fleetDown || down.includes(i)}
+                      onChange={(e) =>
+                        change({
+                          ...tomorrow,
+                          down: e.target.checked
+                            ? [...down, i]
+                            : down.filter((x) => x !== i),
+                        })
+                      }
+                    />
+                    <span>
+                      <b>{b.id}</b> · {b.seats} seats
+                      {fleetDown && " · in Fleet"}
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
+          </section>
+          <section className="panel p-5 grid gap-3">
+            <div className="flex flex-wrap justify-between gap-3 items-center">
+              <div>
+                <strong>Absences reported by parents</strong>
+                <p>
+                  {live
+                    ? reported.length
+                      ? reported.length +
+                        " of " +
+                        pupils.length +
+                        " students absent today. Routes re-plan on their own; no attendance to mark."
+                      : "No absences reported today. Every student rides."
+                    : "Open the Admin portal once to start today’s session. Parents then report absences from their portal."}
+                </p>
+              </div>
+              {reported.length > 6 && (
+                <label className="searchbox">
+                  <Search size={15} />
+                  <input
+                    placeholder="Search absent students"
+                    value={query}
+                    onChange={(e) => Q(e.target.value)}
+                  />
+                </label>
               )}
-            </select>
-          </label>
-          <label>
-            Bus out of service
-            <select value={offline} onChange={(e) => O(+e.target.value)}>
-              <option value={-1}>None</option>
-              {data.buses.map((b, i) => (
-                <option key={i} value={i}>
-                  {b.id}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Trip limit · {limit} min
-            <input
-              type="range"
-              min="30"
-              max="60"
-              value={limit}
-              onChange={(e) => Lm(+e.target.value)}
-            />
-          </label>
-          <label>
-            Extra riders · {extra}
-            <input
-              type="range"
-              min="0"
-              max="70"
-              value={extra}
-              onChange={(e) => E(+e.target.value)}
-            />
-          </label>
-          <button className="action md:col-span-2 justify-center" onClick={run}>
-            <Sparkles size={17} />
-            {busy ? "Finding a feasible schedule…" : "Optimize routes"}
-          </button>
-        </fieldset>
+            </div>
+            {reported.length > 0 && (
+              <div className="attend">
+                {reported
+                  .filter((p) =>
+                    (p.name + " " + reg(p.id))
+                      .toLowerCase()
+                      .includes(query.trim().toLowerCase()),
+                  )
+                  .map((p) => {
+                    const when = p.events.find((e) =>
+                      e.text.includes("cancelled"),
+                    );
+                    return (
+                      <div key={p.id} className="off">
+                        <UserX size={16} />
+                        <span>
+                          {p.name}
+                          <small>{reg(p.id)}</small>
+                        </span>
+                        <em>
+                          {when
+                            ? new Date(when.at).toLocaleTimeString([], {
+                                hour: "2-digit",
+                                minute: "2-digit",
+                              })
+                            : "Absent"}
+                        </em>
+                      </div>
+                    );
+                  })}
+              </div>
+            )}
+          </section>
+        </>
       )}
       <p>
-        {page === 5
-          ? "Simulated scenario"
-          : page === 6
-            ? "Review before applying"
-            : "Original sequence"}{" "}
+        {page === 3
+          ? "Original sequence"
+          : absent.length
+            ? "Today only · " + absent.length + " absent · pickups within " + WINDOW + " min of usual · compared with the usual day"
+            : "Review before applying · compared with the usual day"}{" "}
         · School round trip by 08:15 · 2 min per stop · Pickup flexibility ±25
         min · Traffic {traffic}× · Estimated bus emissions only
       </p>
       {message && <strong role="alert">{message}</strong>}
+      {note && <strong role="status">{note}</strong>}
       {issue && (
         <p className="p-3 bg-amber-100 rounded-xl">
           Original schedule fails a constraint. {issue} Savings disabled.
@@ -469,7 +651,7 @@ export function Planner({
                 distance
               </b>
             )}
-            {page === 6 && !extra && offline === -1 && !before && (
+            {optimize && !absent.length && !before && (
               <button className="action" onClick={applyPlan}>
                 Apply schedule
               </button>
@@ -489,6 +671,12 @@ export function Planner({
               Schedule CSV
             </a>
           </div>
+          {radius > 0 && !merge?.stops && (
+            <p className="mt-3">
+              No pickup stops are within {radius} m of each other, so every
+              stop is kept. Try a wider walking distance.
+            </p>
+          )}
           {merged && merged.stops > 0 && (
             <p className="mt-3">
               Combined {merged.stops} stops into nearby pickups ·{" "}
@@ -531,9 +719,9 @@ export function Planner({
                 <span>
                   seats filled · was{" "}
                   {Math.round(
-                    (100 * people) /
+                    (100 * usualPeople) /
                       baseline.reduce(
-                        (n, r, i) => n + (r.length > 2 ? s.seats[i] : 0),
+                        (n, r, i) => n + (r.length > 2 ? usual.seats[i] : 0),
                         0,
                       ),
                   )}

@@ -37,7 +37,6 @@ import {
   ArrowUpRight,
   CloudSun,
   Download,
-  SlidersHorizontal,
 } from "lucide-react";
 import {
   BarChart,
@@ -51,14 +50,13 @@ import {
 import { Network } from "./Network";
 import { useRecords, derive, reg, type Admin, type Records } from "./records";
 import { Manage } from "./Manage";
-import { FleetTable } from "./Fleet";
+import { FleetTable, FleetChart } from "./Fleet";
 const tabs = [
   "Overview",
   "Students",
   "Fleet",
   "Routes",
   "Analytics",
-  "Simulator",
   "Optimize",
   "Admin portal",
 ];
@@ -68,7 +66,6 @@ const icons = [
   BusFront,
   Route,
   ChartColumn,
-  SlidersHorizontal,
   Waypoints,
   ClipboardCheck,
 ];
@@ -78,7 +75,6 @@ const blurbs = [
   "Routes, seats, availability and maintenance for every bus.",
   "Road routes and planned arrival times for each bus.",
   "Fuel, cost and emissions across the fleet.",
-  "Test traffic, a bus out of service or extra riders.",
   "Use fewer buses, fill more seats and cut fuel and CO₂.",
   "Attendance, live bus status, boarding and portal invitations.",
 ];
@@ -119,7 +115,7 @@ function Savings({
             times. Optimize runs the full route solver.
           </p>
         </div>
-        <button className="action" onClick={() => go(6)}>
+        <button className="action" onClick={() => go(5)}>
           Optimize now <ArrowUpRight size={16} />
         </button>
       </div>
@@ -218,7 +214,7 @@ export function Dashboard({
     matchMedia("(prefers-reduced-motion: reduce)").matches,
   );
   const [hover, preview] = useState(-1);
-  const [page, go] = useState(location.hash === "#admin" ? 7 : 0),
+  const [page, go] = useState(location.hash === "#admin" ? 6 : 0),
     [selected, pick] = useState(-1),
     [metric, change] = useState("Distance (km)"),
     [price, cost] = useState(90),
@@ -339,7 +335,7 @@ export function Dashboard({
           return (
             <Fragment key={name}>
               {i === 0 && <div className="navlabel">Workspace</div>}
-              {i === 7 && <div className="navlabel">Portals</div>}
+              {i === 6 && <div className="navlabel">Portals</div>}
               <button
                 className={page === i ? "active" : ""}
                 onClick={() => {
@@ -446,7 +442,7 @@ export function Dashboard({
               <div className="side-actions">
                 {!page && (
                   <>
-                    <button className="lime" onClick={() => go(6)}>
+                    <button className="lime" onClick={() => go(5)}>
                       Optimize routes <ArrowUpRight size={16} />
                     </button>
                     <button onClick={() => go(7)}>
@@ -460,7 +456,7 @@ export function Dashboard({
                 </span>
               </div>
             </div>
-            {(page === 5 || page === 6 || page === 3) && (
+            {(page === 5 || page === 3) && (
               <Planner
                 page={page}
                 save={save}
@@ -470,7 +466,7 @@ export function Dashboard({
                 paused={paused}
               />
             )}
-            {page === 7 && (
+            {page === 6 && (
               <Portals
                 data={data}
                 save={save}
@@ -544,61 +540,17 @@ export function Dashboard({
                     )}
                   </section>
                 )}
-                <section className="panel">
-                  <div className="row">
-                    <strong>Fleet occupancy</strong>
-                    <b>
-                      {capacity
-                        ? ((100 * students.length) / capacity).toFixed(1) + "%"
-                        : "No service"}
-                    </b>
-                  </div>
-                  <div className="fleetrows px-4 pb-3">
-                    {fleet.map((b, i) => (
-                      <button
-                        key={i}
-                        onMouseEnter={() => {
-                          if (b.active) preview(i);
-                        }}
-                        onMouseLeave={() => preview(-1)}
-                        onFocus={() => preview(i)}
-                        onBlur={() => preview(-1)}
-                        aria-pressed={selected === i}
-                        data-lit={hover === i}
-                        onClick={() => {
-                          preview(-1);
-                          pick(selected === i ? -1 : i);
-                          if (page === 2) go(3);
-                        }}
-                        className={
-                          "flex w-full items-center gap-3 h-10 rounded-lg hover:bg-gray-50 px-1 " +
-                          (selected === i ? "bg-emerald-50" : "")
-                        }
-                      >
-                        <span
-                          className="rounded-full size-2.5"
-                          style={{ background: b.color }}
-                        />
-                        <b>
-                          {b.id}
-                          {!b.active ? " · Off" : ""}
-                        </b>
-                        {page !== 0 && <span>{b.area}</span>}
-                        <span className="flex-1 bg-gray-100 rounded-full h-2">
-                          <span
-                            className="block rounded-full h-full origin-left"
-                            style={{
-                              background: b.color,
-                              width: (100 * b.riders) / b.seats + "%",
-                              animation: "fillbar .7s ease-out",
-                            }}
-                          />
-                        </span>
-                        {b.riders} / {b.seats}
-                      </button>
-                    ))}
-                  </div>
-                </section>
+                <FleetChart
+                  fleet={fleet}
+                  selected={selected}
+                  preview={preview}
+                  compact={!page}
+                  pick={(i) => {
+                    preview(-1);
+                    pick(selected === i ? -1 : i);
+                    if (page === 2) go(3);
+                  }}
+                />
               </div>
             )}
             {page === 2 && (

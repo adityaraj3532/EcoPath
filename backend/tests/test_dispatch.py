@@ -20,6 +20,10 @@ def read(key):
     return client.get(path, headers=headers(key))
 
 
+def ver(key):
+    return read(key).json()["version"]
+
+
 def test_portals(monkeypatch):
     roster = dict(
         seats=[1] * 8,
@@ -44,11 +48,13 @@ def test_portals(monkeypatch):
         == 200
     )
     assert read(key).json()["pupils"][0]["request"]["name"] == "A"
-    assert post(key, "mark", ids=[1], present=True, version=0).status_code == 200
+    # Everyone rides by default; the admin only records exceptions.
+    assert read(key).json()["published"]
+    assert post(key, "mark", ids=[2], present=False, version=ver(key)).status_code == 200
     assert post(driver, "ride", id=1).status_code == 409
     assert post(key, "publish", version=0).status_code == 409
     plan = [[[0, 0], [1, 2700], [0, 3600]]] + [[[0, 0], [0, 0]]] * 7
-    assert post(key, "publish", version=1, plan=plan).status_code == 200
+    assert post(key, "publish", version=ver(key), plan=plan).status_code == 200
     assert post(driver, "gps", lat=28, lng=77).status_code == 409
     assert post(driver, "begin").status_code == 200
     assert post(driver, "ride", id=2).status_code == 409
@@ -123,7 +129,7 @@ def test_admin_authorization_and_seats():
     assert post(key, "review", **decision).status_code == 200
     assert read(child).json()["drop"] == "S1"
     assert post(key, "review", **decision).status_code == 409
-    assert post(key, "mark", ids=[1, 2], version=0, present=True).status_code == 200
+    assert post(key, "mark", ids=[1, 2], version=ver(key), present=True).status_code == 200
     assert read(child).json()["metrics"]["available"] == 0
     for action in ("consent", "match"):
         assert post(parent, action).status_code == 422
@@ -135,7 +141,9 @@ def test_admin_authorization_and_seats():
     state = read(child).json()
     assert state["child"]["stopTime"] == "07:15"
     assert state["child"]["stop"] == 1
-    assert state["choices"][1]["available"] == state["metrics"]["available"] == 1
+    # The approved change re-plans: both children now share one bus.
+    assert state["choices"][1]["available"] == state["metrics"]["available"] == 0
+    assert state["bus"]["riders"] == 2
     post(key, "close")
 
 
@@ -150,8 +158,8 @@ def test_bus_status_stops_and_parent_cancel():
     key = client.post(path, json=roster).json()["key"]
     parent = post(key, "invite", role="parent", id=1).json()["token"]
     driver = post(key, "invite", role="driver", id=0).json()["token"]
-    assert post(parent, "cancel", status="Absent").status_code == 409
-    assert post(key, "mark", ids=[1, 2], present=True, version=0).status_code == 200
+    # Everyone rides by default and the day's plan is published at start.
+    assert read(key).json()["published"]
     state = read(parent).json()
     assert state["bus"]["driver"] == "D0" and state["bus"]["phone"]
     assert [s["name"] for s in state["route"]] == ["S0"]
@@ -166,17 +174,18 @@ def test_bus_status_stops_and_parent_cancel():
     )
     assert read(parent).json()["bus"]["departs"] == "07:40"
 
-    # Parent cancels before publishing: the plan no longer needs child 1.
+    # A parent's cancellation re-plans and re-publishes automatically.
     assert post(parent, "cancel", status="Absent").status_code == 200
     assert read(parent).json()["child"]["status"] == "Absent"
-    assert read(key).json()["fleet"][0]["riders"] == 1
-    plan = [[[0, 0], [1, 2700], [0, 3600]]] + [[[0, 0], [0, 0]]] * 7
-    assert post(key, "publish", version=2, plan=plan).status_code == 200
-    assert read(key).json()["fleet"][1]["status"] == "Not needed today"
+    admin = read(key).json()
+    assert admin["published"] and "absent" in admin["replanned"]["reason"]
+    assert admin["fleet"][0]["riders"] == 1
+    assert admin["fleet"][1]["status"] == "Not needed today"
 
-    # Restoring keeps the route: child 2 shares the stop and a seat is free.
+    # Restoring re-plans too and keeps the pickup near its usual time.
     assert post(parent, "cancel", status="Waiting").status_code == 200
-    assert read(key).json()["published"]
+    admin = read(key).json()
+    assert admin["published"] and admin["stops"][0]["time"] <= "07:40"
 
     # Driver marks stops; only while the trip is active.
     assert post(driver, "stopdone", stop=0, status="Completed").status_code == 409

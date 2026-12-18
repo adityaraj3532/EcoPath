@@ -47,6 +47,9 @@ export function orders(data: Records, s: Scenario) {
 export function load(path: number[], s: Scenario) {
   return path.reduce((sum, n) => sum + (s.demand[n - 1] || 0), 0);
 }
+/** Minutes a pickup may move from its usual time (daily plans use 10). */
+export const span = (s: Scenario) =>
+  (s as Scenario & { window?: number }).window ?? 25;
 function travel(a: number, b: number, s: Scenario) {
   return Math.ceil(roads.t[a][b] * s.traffic) + (a ? 120 : 0);
 }
@@ -56,7 +59,7 @@ export function schedule(path: number[], s: Scenario) {
   let next = 0;
   for (const n of [...path].reverse()) {
     t = Math.min(
-      (Math.min(s.times[n - 1] + 25, 485) - 405) * 60,
+      (Math.min(s.times[n - 1] + span(s), 485) - 405) * 60,
       t - travel(n, next, s),
     );
     result.unshift([n, t]);
@@ -90,7 +93,7 @@ export function check(plan: Plan, s: Scenario) {
         [prev, depart] = route[j - 1];
       if (t - depart < travel(prev, n, s)) return "Travel time conflict.";
       if (!n) continue;
-      if (t > 4800 || Math.abs(t - (s.times[n - 1] - 405) * 60) > 1500)
+      if (t > 4800 || Math.abs(t - (s.times[n - 1] - 405) * 60) > span(s) * 60)
         return "Pickup window missed on Bus 0" + (i + 1) + ".";
       if (seen.has(n) || !s.demand[n - 1]) return "Unexpected pickup.";
       seen.add(n);
@@ -131,7 +134,7 @@ export function local(s: Scenario, base: Plan) {
           const route = schedule(copy, s);
           if (
             route[0][1] < 5400 - s.limit * 60 ||
-            route.slice(1, -1).some(([k, t]) => t < (s.times[k - 1] - 430) * 60)
+            route.slice(1, -1).some(([k, t]) => t < (s.times[k - 1] - 405 - span(s)) * 60)
           )
             continue;
           const delta = distance(route) - old;
@@ -158,12 +161,101 @@ export function local(s: Scenario, base: Plan) {
 export const used = (plan: Plan) => plan.filter((r) => r.length > 2).length;
 /** Metres-equivalent charged per bus in service when consolidating routes. */
 export const perBus = 15000;
+/** True when one bus's route keeps its seats, trip limit and pickup windows. */
+function fits(route: Route, seats: number, s: Scenario) {
+  const start = route[0],
+    end = route.at(-1)!;
+  if (
+    load(
+      route.map((p) => p[0]),
+      s,
+    ) > seats
+  )
+    return false;
+  if (start[1] < 0 || end[1] > 5400 || end[1] - start[1] > s.limit * 60)
+    return false;
+  for (let j = 1; j < route.length; j++) {
+    const [n, t] = route[j],
+      [prev, depart] = route[j - 1];
+    if (t - depart < travel(prev, n, s)) return false;
+    if (n && (t > 4800 || Math.abs(t - (s.times[n - 1] - 405) * 60) > span(s) * 60))
+      return false;
+  }
+  return true;
+}
+/** Move each stop into the route where it adds the least distance. */
+function insert(s: Scenario, paths: number[][], stops: number[]) {
+  const next = paths.map((p) => p.slice());
+  for (const n of stops.sort((a, b) => s.demand[b - 1] - s.demand[a - 1])) {
+    let best = Infinity,
+      move: undefined | { bus: number; path: number[] };
+    for (const [bus, path] of next.entries()) {
+      if (!s.seats[bus] || load([...path, n], s) > s.seats[bus]) continue;
+      const old = distance(schedule(path, s));
+      for (let j = 0; j <= path.length; j++) {
+        const copy = path.slice();
+        copy.splice(j, 0, n);
+        const route = schedule(copy, s);
+        if (!fits(route, s.seats[bus], s)) continue;
+        const delta = distance(route) - old;
+        if (delta < best) {
+          best = delta;
+          move = { bus, path: copy };
+        }
+      }
+    }
+    if (!move) return undefined;
+    next[move.bus] = move.path;
+  }
+  const plan = next.map((p) => schedule(p, s));
+  return check(plan, s) ? undefined : plan;
+}
+const paths = (plan: Plan) => plan.map((r) => r.slice(1, -1).map((p) => p[0]));
+/**
+ * Start from a plan that may no longer fit (students absent, a bus in
+ * maintenance): drop empty stops and move stops off unavailable buses.
+ */
+function repair(s: Scenario, base: Plan) {
+  const kept = paths(base).map((p, bus) =>
+    s.seats[bus] ? p.filter((n) => s.demand[n - 1]) : [],
+  );
+  const placed = new Set(kept.flat());
+  const loose = s.demand
+    .map((_, j) => j + 1)
+    .filter((n) => s.demand[n - 1] && !placed.has(n));
+  return insert(s, kept, loose);
+}
+/** Relocate single stops to cheaper positions until nothing improves. */
+function polish(s: Scenario, plan: Plan) {
+  const cost = (p: Plan) => p.reduce((a, r) => a + distance(r), 0);
+  let best = plan;
+  for (let pass = 0; pass < 6; pass++) {
+    let moved = false;
+    for (const n of paths(best).flat()) {
+      const without = paths(best).map((p) => p.filter((x) => x !== n));
+      const next = insert(s, without, [n]);
+      if (next && cost(next) < cost(best) - 1e-6 && used(next) <= used(best)) {
+        best = next;
+        moved = true;
+      }
+    }
+    if (!moved) break;
+  }
+  return best;
+}
 // Offline fleet reduction: greedily park the lightest bus while a feasible
-// plan exists and distance plus per-bus cost improves.
+// plan exists and distance plus per-bus cost improves. Parking first tries
+// moving that bus's stops into the other routes, then a full rebuild.
 export function lean(s: Scenario, base: Plan) {
   const score = (p: Plan) =>
     p.reduce((a, r) => a + distance(r), 0) * 1000 + perBus * used(p);
-  let best = local(s, base),
+  const starts = [repair(s, base), repair(s, replay.plan)];
+  try {
+    starts.push(local(s, base));
+  } catch {}
+  const ok = starts.filter((p): p is Plan => !!p);
+  if (!ok.length) return local(s, base);
+  let best = ok.map((p) => polish(s, p)).sort((a, b) => score(a) - score(b))[0],
     seats = s.seats.slice();
   for (let improved = true; improved;) {
     improved = false;
@@ -181,18 +273,45 @@ export function lean(s: Scenario, base: Plan) {
       const trial = seats.map((n, i) => (i === bus ? 0 : n));
       const demand = s.demand.reduce((a, n) => a + n, 0);
       if (trial.reduce((a, n) => a + n, 0) < demand) continue;
+      const reduced = { ...s, seats: trial };
+      const tries = [
+        insert(
+          reduced,
+          paths(best).map((p, i) => (i === bus ? [] : p)),
+          paths(best)[bus],
+        ),
+      ];
       try {
-        const plan = local({ ...s, seats: trial }, best);
-        if (!check(plan, s) && score(plan) < score(best)) {
-          best = plan;
-          seats = trial;
-          improved = true;
-          break;
-        }
+        tries.push(local(reduced, best));
       } catch {}
+      const plan = tries
+        .filter((p): p is Plan => !!p && !check(p, s))
+        .sort((a, b) => score(a) - score(b))[0];
+      if (plan && score(polish(s, plan)) < score(best)) {
+        best = polish(s, plan);
+        seats = trial;
+        improved = true;
+        break;
+      }
     }
   }
-  return best;
+  return polish(s, best);
+}
+/**
+ * Fewest-bus plan that keeps pickups as close to their usual time as
+ * possible: try the scenario's window first, widen only if nothing fits.
+ */
+export function leanWithin(s: Scenario, base: Plan) {
+  const first = span(s);
+  let error: unknown;
+  for (const window of [first, 15, 25].filter((w, i, a) => w >= first && a.indexOf(w) === i)) {
+    try {
+      return { plan: lean({ ...s, window } as Scenario, base), window };
+    } catch (e) {
+      error = e;
+    }
+  }
+  throw error;
 }
 /** Straight-line walking metres between two road-matrix nodes. */
 export function walk(a: number, b: number) {

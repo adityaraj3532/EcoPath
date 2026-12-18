@@ -2,7 +2,7 @@
 
 from datetime import datetime, timezone, timedelta
 from math import ceil
-from .planner import roads
+from .planner import roads, solve, Scenario
 from threading import RLock
 from secrets import token_urlsafe
 from typing import Literal
@@ -139,7 +139,7 @@ def verified_stops(d, plan):
             k = roads["ids"][b]
             require(k in d["stops"] and k not in changes)
             stop = d["stops"][k]
-            h, m = map(int, stop["time"].split(":"))
+            h, m = map(int, d["usual"].get(k, stop["time"]).split(":"))
             require(
                 end <= 4800 and abs(end - (60 * h + m - 405) * 60) <= 1500,
                 "Outside pickup window",
@@ -151,6 +151,97 @@ def verified_stops(d, plan):
 
 def log(p, message):
     p["events"] = [{"at": int(time() * 1000), "text": message}] + p["events"][:49]
+
+
+# Daily plans keep each pickup within this many minutes of its usual time.
+WINDOW = 10
+PER_BUS = 15000
+
+
+def apply_plan(d, plan, changes):
+    """Publish a verified plan: move stops, tell families whose bus or time changed."""
+    before = {k: (s["bus"], s["time"]) for k, s in d["stops"].items()}
+    for k, s in changes.items():
+        d["stops"][k] = s
+    for p in d["pupils"].values():
+        if routed(p):
+            s = assignment(d, p)
+            if before[p["stop"]] != (s["bus"], s["time"]) or not d["plan"]:
+                log(p, f"Bus {s['bus']+1:02} assigned · {s['time']} · {s['name']}")
+    for bus, path in enumerate(plan):
+        group = riders(d, bus)
+        km = sum(roads["d"][a][b] for (a, _), (b, _) in zip(path, path[1:])) / 1000
+        for rider in group:
+            rider["footprint"] = round(km * 2.68 / d["mileage"][bus] / len(group), 3)
+    for bus, path in enumerate(plan):
+        if d["seats"][bus] and d["trips"][bus] == "Ready":
+            d["status"][bus] = "Scheduled" if len(path) > 2 else "Not needed today"
+        d["done"][bus] = []
+        d["planned"][bus] = [roads["ids"][n] for n, _ in path[1:-1]]
+    d["plan"] = [[list(x) for x in path] for path in plan]
+    d["published"] = True
+
+
+def replan(d, reason):
+    """Re-plan today's routes for the fewest buses after attendance changes.
+
+    Runs only before any trip starts. Pickups stay within WINDOW minutes of
+    their usual time so families see a steady schedule.
+    """
+    if not all(t == "Ready" for t in d["trips"]):
+        return
+    if d.get("failed") == d["version"]:
+        return
+    demand = [0] * (len(roads["ids"]) - 1)
+    for p in d["pupils"].values():
+        if routed(p) and p["stop"] in roads["ids"][1:]:
+            demand[roads["ids"].index(p["stop"]) - 1] += 1
+    if not any(demand):
+        return
+    times = []
+    for k in roads["ids"][1:]:
+        h, m = map(int, d["usual"].get(k, "07:20").split(":"))
+        times.append(60 * h + m)
+    plan = None
+    # Keep pickups near their usual time; widen only if no plan fits.
+    for window in (WINDOW, 15, 25):
+        try:
+            plan = solve(
+                Scenario(
+                    demand=demand,
+                    seats=d["seats"],
+                    times=times,
+                    traffic=1,
+                    limit=60,
+                    vehicle_cost=PER_BUS,
+                    window=window,
+                )
+            )
+            break
+        except HTTPException as e:
+            error = e.detail
+            if e.status_code != 422:
+                break
+    if plan is None:
+        d["failed"] = d["version"]
+        d["audit"].insert(
+            0,
+            dict(text=f"Automatic re-plan failed: {error}", at=int(time() * 1000)),
+        )
+        return
+    apply_plan(d, plan, verified_stops(d, plan))
+    d["version"] += 1
+    buses = sum(len(r) > 2 for r in plan)
+    d["replanned"] = dict(
+        at=int(time() * 1000), reason=reason, buses=buses, window=window
+    )
+    d["audit"].insert(
+        0,
+        dict(
+            text=f"Routes re-planned automatically · {reason} · {buses} buses · pickups within {window} min",
+            at=int(time() * 1000),
+        ),
+    )
 
 
 def assignment(d, p):
@@ -255,6 +346,9 @@ def view(d, role, i):
             audit=d["audit"][:100],
             fleet=[bus_info(d, n) for n in range(8)],
             routes=[route(d, n) for n in range(8)],
+            plan=d["plan"],
+            usual=d["usual"],
+            replanned=d.get("replanned"),
         )
     if role == "driver":
         pupils = [
@@ -301,7 +395,8 @@ def start(body: Roster):
         require(len(sessions) < 100, "Demo capacity reached", 429)
         stops = {s.id: s.model_dump() for s in body.stops}
         pupils = {
-            p.id: dict(p.model_dump(), present=False, status="Waiting", events=[])
+            # Everyone rides unless a parent reports an absence.
+            p.id: dict(p.model_dump(), present=True, status="Waiting", events=[])
             for p in body.pupils
         }
         require(
@@ -333,7 +428,10 @@ def start(body: Roster):
             audit=[],
             version=0,
             published=False,
+            plan=None,
+            usual={k: s["time"] for k, s in stops.items()},
         )
+        replan(sessions[key], "daily plan")
         return dict(view(sessions[key], "admin", 0), key=key)
 
 
@@ -434,6 +532,7 @@ def act(cmd: Command, x_dispatch: str = Header()):
                     if field == "stop":
                         d["published"] = False
                         d["version"] += 1
+                        replan(d, "pickup changed")
                     text = f"School approved {req['target']} · {dest['name']}"
                     if req["preferred"]:
                         text += " · preferred " + req["preferred"]
@@ -460,8 +559,6 @@ def act(cmd: Command, x_dispatch: str = Header()):
                 )
                 p["status"] = "Absent"
                 p["cancelled"] = True
-                if not d["published"]:
-                    d["version"] += 1
                 text = "Parent cancelled today's ride · student absent"
             else:
                 require(
@@ -470,16 +567,21 @@ def act(cmd: Command, x_dispatch: str = Header()):
                 )
                 require(d["trips"][bus] == "Ready", "The trip has already started.")
                 del p["cancelled"]
-                covered = d["published"] and p["stop"] in d["planned"][bus]
-                seated = sum(routed(q) for q in riders(d, bus)) < d["seats"][bus]
                 p["status"] = "Waiting"
-                if not (covered and seated):
-                    # Stop missing from the published plan or bus full: re-plan.
-                    d["published"] = False
-                    d["version"] += 1
                 text = "Parent restored today's ride"
             log(p, text)
             d["audit"].insert(0, dict(child=p["id"], text=text, at=int(time() * 1000)))
+            d["version"] += 1
+            if all(t == "Ready" for t in d["trips"]):
+                was = d["published"]
+                d["published"] = False
+                replan(
+                    d, f"{p['name']} {'absent' if cmd.status == 'Absent' else 'back'}"
+                )
+                # An absence never invalidates the old plan: keep it if the
+                # re-plan could not run.
+                if not d["published"] and was and cmd.status == "Absent":
+                    d["published"] = True
         if a == "busstatus":
             require(0 <= cmd.id < 8 and d["seats"][cmd.id] > 0, "Bus not in service.")
             require(d["trips"][cmd.id] != "Completed", "Trip already completed.")
@@ -575,32 +677,10 @@ def act(cmd: Command, x_dispatch: str = Header()):
                         <= d["seats"][bus],
                         "Bus over capacity",
                     )
-                for k in used:
-                    d["stops"][k] = changes[k]
-                for p in people.values():
-                    if routed(p):
-                        s = assignment(d, p)
-                        log(
-                            p,
-                            f"Bus {s['bus']+1:02} assigned · {s['time']} · {s['name']}",
-                        )
-                for bus, path in enumerate(cmd.plan):
-                    group = riders(d, bus)
-                    km = (
-                        sum(roads["d"][a][b] for (a, _), (b, _) in zip(path, path[1:]))
-                        / 1000
-                    )
-                    for rider in group:
-                        rider["footprint"] = round(
-                            km * 2.68 / d["mileage"][bus] / len(group), 3
-                        )
-                for bus, path in enumerate(cmd.plan):
-                    if d["seats"][bus] and d["trips"][bus] == "Ready":
-                        d["status"][bus] = "Scheduled" if len(path) > 2 else "Not needed today"
-                    d["done"][bus] = []
-                    d["planned"][bus] = [roads["ids"][n] for n, _ in path[1:-1]]
-                d["published"] = True
+                apply_plan(d, cmd.plan, changes)
             d["version"] += 1
+            if a == "mark":
+                replan(d, "attendance changed")
         if a == "gps":
             require(cmd.lat is not None and cmd.lng is not None)
             for child in group:

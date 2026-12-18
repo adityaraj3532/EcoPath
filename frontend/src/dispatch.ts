@@ -1,11 +1,12 @@
 import {
   distance,
   roads,
-  inputs,
-  orders,
   schedule,
-  check,
   clock,
+  minute,
+  leanWithin,
+  perBus,
+  type Plan,
 } from "./planning";
 import type { Records } from "./records";
 export type Stop = Records["stops"][number];
@@ -85,6 +86,15 @@ export type State = {
   route: RouteStop[];
   fleet: BusInfo[];
   routes: RouteStop[][];
+  /** Admin only: today's published plan and each stop's usual time. */
+  plan?: Plan | null;
+  usual?: Record<string, string>;
+  replanned?: {
+    at: number;
+    reason: string;
+    buses: number;
+    window: number;
+  } | null;
   key?: string;
   token?: string;
 };
@@ -142,8 +152,90 @@ type Drill = State & {
   departs: string[];
   done: number[][];
   planned: number[][];
+  usual: Record<string, string>;
+  failed?: number;
 };
 let drill: Drill | undefined;
+/** Daily plans keep each pickup within this many minutes of its usual time. */
+export const WINDOW = 10;
+// Offline twin of the server's automatic re-plan: fewest buses for the
+// students still riding, pickups near their usual time.
+function replan(d: Drill, reason: string) {
+  if (d.trips.some((x) => x !== "Ready") || d.failed === d.version) return;
+  const rides = (p: Child) => p.present && p.status !== "Absent";
+  const ids = roads.ids.slice(1);
+  const demand = ids.map(
+    (id) => d.pupils.filter((p) => rides(p) && p.stop === id).length,
+  );
+  if (!demand.some(Boolean)) return;
+  const s = {
+    demand,
+    times: ids.map((id) => minute(d.usual[id] ?? "07:20")),
+    seats: d.buses.map((b) => (b.active ? b.seats : 0)),
+    traffic: 1,
+    limit: 60,
+    vehicle_cost: perBus,
+    window: WINDOW,
+  };
+  const current = d.buses.map((_, bus) =>
+    schedule(
+      d.stops
+        .filter((o) => o.bus === bus)
+        .sort((a, b) => a.time.localeCompare(b.time))
+        .map((o) => roads.ids.indexOf(o.id))
+        .filter((n) => n > 0 && demand[n - 1]),
+      s,
+    ),
+  );
+  let plan: Plan, window: number;
+  try {
+    ({ plan, window } = leanWithin(s, current));
+  } catch (e) {
+    d.failed = d.version;
+    d.audit.unshift({ text: "Automatic re-plan failed: " + e, at: Date.now() });
+    return;
+  }
+  const at = Date.now();
+  const before = new Map(d.stops.map((o) => [o.id, o.bus + " " + o.time]));
+  plan.forEach((path, bus) => {
+    path.slice(1, -1).forEach(([n, t]) => {
+      const stop = d.stops.find((o) => o.id === roads.ids[n]);
+      if (stop) Object.assign(stop, { bus, time: clock(t) });
+    });
+    d.planned[bus] = path.slice(1, -1).map(([n]) => roads.ids[n]);
+    d.done[bus] = [];
+    if (d.buses[bus].active)
+      d.status[bus] = path.length > 2 ? "Scheduled" : "Not needed today";
+  });
+  d.pupils.filter(rides).forEach((p) => {
+    const o = d.stops.find((v) => v.id === p.stop)!;
+    const group = d.pupils.filter(
+      (q) => rides(q) && d.stops.find((v) => v.id === q.stop)!.bus === o.bus,
+    ).length;
+    p.footprint = (distance(plan[o.bus]) * 2.68) / d.buses[o.bus].mileage / group;
+    if (!d.plan || before.get(o.id) !== o.bus + " " + o.time)
+      p.events.unshift({
+        at,
+        text: label(o.bus) + " assigned · " + o.time + " · " + o.name,
+      });
+  });
+  const buses = plan.filter((r) => r.length > 2).length;
+  d.plan = plan;
+  d.published = true;
+  d.version++;
+  d.replanned = { at, reason, buses, window };
+  d.audit.unshift({
+    text:
+      "Routes re-planned automatically · " +
+      reason +
+      " · " +
+      buses +
+      " buses · pickups within " +
+      window +
+      " min",
+    at,
+  });
+}
 export async function start(data: Records) {
   const pupils = data.pupils.filter((p) => !p.archived),
     drivers = data.buses.map((b) => b.driver);
@@ -165,7 +257,8 @@ export async function start(data: Records) {
     pupils: pupils.map((p) => ({
       ...p,
       drop: p.stop,
-      present: false,
+      // Everyone rides unless a parent reports an absence.
+      present: true,
       status: "Waiting",
       events: [],
     })),
@@ -181,7 +274,12 @@ export async function start(data: Records) {
     departs: Array(8).fill(""),
     done: Array.from({ length: 8 }, () => []),
     planned: Array.from({ length: 8 }, () => []),
+    usual: Object.fromEntries(data.stops.map((o) => [o.id, o.time])),
+    plan: null,
+    replanned: null,
   } as unknown as Drill;
+  drill.stops = structuredClone(drill.stops);
+  replan(drill, "daily plan");
   return structuredClone(drill);
 }
 export async function dispatch(key: string, c?: Action): Promise<State> {
@@ -270,11 +368,13 @@ export async function dispatch(key: string, c?: Action): Promise<State> {
           });
         d.version++;
         d.published = false;
+        replan(d, "attendance changed");
         break;
       case "publish":
         d.stops = c.stops!;
         d.version++;
         d.published = true;
+        if (c.plan) d.plan = c.plan;
         c.plan?.forEach((path, bus) => {
           d.planned[bus] = path.slice(1, -1).map(([n]) => roads.ids[n]);
           d.done[bus] = [];
@@ -345,6 +445,7 @@ export async function dispatch(key: string, c?: Action): Promise<State> {
             child.stop = req.stop;
             d.version++;
             d.published = false;
+            replan(d, "pickup changed");
           } else child.drop = req.stop;
           child.name = req.name;
           child.grade = req.grade;
@@ -394,7 +495,6 @@ export async function dispatch(key: string, c?: Action): Promise<State> {
             throw Error("The ride can only be cancelled before boarding.");
           p.status = "Absent";
           p.cancelled = true;
-          if (!d.published) d.version++;
           log(p, "Parent cancelled today's ride · student absent");
         } else {
           if (p.status !== "Absent" || p.cancelled === undefined)
@@ -402,16 +502,18 @@ export async function dispatch(key: string, c?: Action): Promise<State> {
           if (d.trips[bus] !== "Ready")
             throw Error("The trip has already started.");
           delete p.cancelled;
-          const covered = d.published && d.planned[bus].includes(p.stop),
-            seated = group(bus).filter(routed).length < d.buses[bus].seats;
           p.status = "Waiting";
-          if (!(covered && seated)) {
-            d.published = false;
-            d.version++;
-          }
           log(p, "Parent restored today's ride");
         }
         d.audit.unshift({ child: p.id, text: p.events[0].text, at });
+        d.version++;
+        if (d.trips.every((x) => x === "Ready")) {
+          const was = d.published;
+          d.published = false;
+          replan(d, p.name + (c.status === "Absent" ? " absent" : " back"));
+          // An absence never invalidates the old plan.
+          if (!d.published && was && c.status === "Absent") d.published = true;
+        }
         break;
       }
       case "busstatus": {
@@ -522,30 +624,8 @@ export async function openDemoRole(role: Exclude<Role, "admin">) {
     state = await start(initial);
     key = state.key!;
     if (!offline) localStorage.setItem(storage, key);
-    state = await dispatch(key, {
-      action: "mark",
-      ids: state.pupils.map((p) => p.id),
-      present: true,
-      version: state.version,
-    });
-    // Publish the current stop assignment so every demo portal has a route.
-    const scenario = inputs(initial),
-      plan = orders(initial, scenario).map((p) => schedule(p, scenario));
-    if (!check(plan, scenario)) {
-      const stops = structuredClone(state.stops);
-      plan.forEach((r, bus) =>
-        r.slice(1, -1).forEach(([n, t]) => {
-          const stop = stops.find((o) => o.id === roads.ids[n]);
-          if (stop) Object.assign(stop, { bus, time: clock(t) });
-        }),
-      );
-      state = await dispatch(key, {
-        action: "publish",
-        plan,
-        stops,
-        version: state.version,
-      });
-    }
+    // Everyone rides by default and the server publishes the daily plan.
+    state = await dispatch(key);
   }
   const pupil = state.pupils.find((p) => p.present) ?? state.pupils[0];
   const id =

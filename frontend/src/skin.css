@@ -890,3 +890,357 @@ html[data-theme] .footer a {
   align-items: center;
   gap: 6px;
 }
+
+/* Optimize: automatic re-planning, maintenance and tomorrow's attendance. */
+html[data-theme] .autorun {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  padding: 0 6px 0 14px;
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  background: var(--input);
+  color: var(--muted);
+  font-size: 14px;
+}
+html[data-theme] .autorun button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+html[data-theme] .autorun button:disabled {
+  opacity: 0.6;
+}
+@keyframes ep-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+html[data-theme] .spin {
+  animation: ep-spin 0.9s linear infinite;
+}
+html[data-theme] .maint {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 8px;
+}
+html[data-theme] .maint label,
+html[data-theme] .attend label,
+html[data-theme] .attend > div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  background: var(--surface2);
+  color: var(--ink);
+  font-weight: 500;
+  cursor: pointer;
+}
+html[data-theme] .maint label.on {
+  border-color: #f5a524;
+  background: #f5a52414;
+}
+html[data-theme] .maint input,
+html[data-theme] .attend input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  min-height: 0;
+  padding: 0;
+  accent-color: var(--accent);
+}
+html[data-theme] .attend {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 8px;
+  max-height: 300px;
+  overflow: auto;
+  padding-right: 4px;
+}
+html[data-theme] .attend span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+html[data-theme] .attend small {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+}
+html[data-theme] .attend em {
+  font-style: normal;
+  font-size: 12px;
+  color: var(--accent-text);
+}
+html[data-theme] .attend label.off {
+  opacity: 0.65;
+}
+html[data-theme] .attend > div {
+  cursor: default;
+}
+html[data-theme] .attend > div svg {
+  flex: none;
+  color: #f5a524;
+}
+html[data-theme] .attend > div em,
+html[data-theme] .attend label.off em {
+  color: #f5a524;
+}
+html[data-theme] .searchbox {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  background: var(--input);
+  color: var(--muted);
+}
+html[data-theme] .dash .searchbox input {
+  flex: 1;
+  border: 0;
+  background: transparent;
+  min-width: 220px;
+  padding: 8px 0;
+  outline: none;
+}
+html[data-theme] .dash .pill {
+  padding: 9px 14px;
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  background: var(--surface2);
+  color: var(--ink);
+  font-weight: 600;
+  white-space: nowrap;
+}
+html[data-theme] .dash .pill:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* Seat use by bus (Fleet). Assigned uses a validated accent step per theme;
+   free seats are a neutral track; maintenance is hatched, never a hue. */
+html[data-theme="dark"] {
+  --fc-assigned: #6fae14;
+  --fc-free: #2c2b38;
+  --fc-off: #3a3946;
+}
+html[data-theme="light"] {
+  --fc-assigned: #5f9a12;
+  --fc-free: #e3e6dc;
+  --fc-off: #c9ccc2;
+}
+html[data-theme] .fleetchart {
+  display: grid;
+  gap: 16px;
+  padding: 20px;
+}
+html[data-theme] .fleetchart header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+html[data-theme] .fleetchart header p {
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 13px;
+}
+html[data-theme] .fc-legend {
+  display: flex;
+  gap: 14px;
+  font-size: 12px;
+  color: var(--muted);
+}
+html[data-theme] .fc-legend li,
+html[data-theme] .fc-tip span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+html[data-theme] :is(.fc-legend, .fc-tip) i {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+html[data-theme] .fleetchart .fc-assigned {
+  background: var(--fc-assigned);
+}
+html[data-theme] .fleetchart .fc-free {
+  background: var(--fc-free);
+}
+html[data-theme] .fleetchart .fc-off {
+  background: repeating-linear-gradient(
+    45deg,
+    var(--fc-off) 0 3px,
+    transparent 3px 7px
+  );
+  box-shadow: inset 0 0 0 1px var(--fc-off);
+}
+html[data-theme] .fc-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+html[data-theme] .fc-kpis div {
+  display: grid;
+  gap: 2px;
+  padding: 12px 14px;
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  background: var(--surface2);
+}
+html[data-theme] .fc-kpis b {
+  font-size: 22px;
+  color: var(--ink);
+}
+html[data-theme] .fc-kpis span {
+  font-size: 12px;
+  color: var(--muted);
+}
+html[data-theme] .fc-rows {
+  display: grid;
+  gap: 2px;
+}
+html[data-theme] .fc-row,
+html[data-theme] .fc-axis {
+  display: grid;
+  grid-template-columns: 170px minmax(0, 1fr) 110px;
+  align-items: center;
+  gap: 14px;
+}
+html[data-theme] .compact :is(.fc-row, .fc-axis) {
+  grid-template-columns: 78px minmax(0, 1fr) 84px;
+}
+html[data-theme] .fc-row {
+  position: relative;
+  width: 100%;
+  min-height: 38px;
+  padding: 4px 8px;
+  border-radius: 10px;
+  text-align: left;
+  color: var(--ink);
+}
+html[data-theme] .fc-row:hover,
+html[data-theme] .fc-row:focus-visible,
+html[data-theme] .fc-row[aria-pressed="true"] {
+  background: var(--surface2);
+}
+html[data-theme] .fc-name {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  white-space: nowrap;
+}
+html[data-theme] .fc-name i {
+  align-self: stretch;
+  width: 3px;
+  border-radius: 2px;
+}
+html[data-theme] .fc-name small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--muted);
+}
+html[data-theme] .fc-lane {
+  display: block;
+}
+html[data-theme] .fc-bar {
+  display: flex;
+  gap: 2px;
+  height: 14px;
+  border-radius: 4px;
+  overflow: hidden;
+  transform-origin: left;
+  animation: fillbar 0.6s ease-out;
+}
+html[data-theme] .fc-bar > span {
+  flex-basis: 0;
+  min-width: 2px;
+}
+html[data-theme] .fc-value {
+  display: flex;
+  justify-content: flex-end;
+  align-items: baseline;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+html[data-theme] .fc-value small {
+  font-weight: 500;
+  color: var(--muted);
+}
+html[data-theme] .fc-tip {
+  position: absolute;
+  z-index: 5;
+  left: 180px;
+  top: calc(100% + 4px);
+  display: grid;
+  gap: 4px;
+  min-width: 200px;
+  padding: 10px 12px;
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: 0 10px 30px #0006;
+  font-size: 12px;
+  color: var(--ink);
+  pointer-events: none;
+}
+html[data-theme] .compact .fc-tip {
+  left: 90px;
+}
+html[data-theme] .fc-tip em {
+  margin-left: auto;
+  font-style: normal;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+html[data-theme] .fc-axis {
+  padding: 0 8px;
+  font-size: 11px;
+  color: var(--muted);
+}
+html[data-theme] .fc-ticks {
+  position: relative;
+  height: 14px;
+  border-top: 1px solid var(--edge);
+}
+html[data-theme] .fc-ticks i {
+  position: absolute;
+  top: 2px;
+  transform: translateX(-50%);
+  font-style: normal;
+}
+html[data-theme] .fc-ticks i:first-child {
+  transform: none;
+}
+@media (max-width: 720px) {
+  html[data-theme] .fc-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  html[data-theme] :is(.fc-row, .fc-axis) {
+    grid-template-columns: 70px minmax(0, 1fr) 70px;
+  }
+  html[data-theme] .fc-name small {
+    display: none;
+  }
+}
+html[data-theme] .fleetchart small {
+  text-transform: none;
+  letter-spacing: normal;
+  font-size: 12px;
+}
