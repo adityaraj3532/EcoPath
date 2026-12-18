@@ -1273,3 +1273,12 @@ html[data-theme] .notice time {
   color: var(--muted);
   font-size: 0.85em;
 }
+
+/* School arrival on the Optimize result. */
+html[data-theme] .ontime {
+  margin-top: 12px;
+  color: var(--muted);
+}
+html[data-theme] .ontime b {
+  color: var(--accent-text);
+}

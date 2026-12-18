@@ -81,8 +81,8 @@ export function validate(data: Records) {
       return "Each active bus needs its own driver.";
   }
   for (const s of data.stops) {
-    if (!s.name.trim() || s.time < "06:45" || s.time > "08:05")
-      return "Choose a named stop between 06:45 and 08:05.";
+    if (!s.name.trim() || s.time < "06:45" || s.time >= "08:00")
+      return "Choose a named stop with a pickup between 06:45 and 07:59, before school starts at 08:00.";
     if (
       data.stops.some(
         (o) =>

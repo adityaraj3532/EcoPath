@@ -17,6 +17,8 @@ import {
   load,
   leanWithin,
   span,
+  SCHOOL,
+  BUFFER,
   combine,
   used,
   perBus,
@@ -442,6 +444,33 @@ export function Planner({
           source += " · pickups within " + w + " min (" + WINDOW + " min did not fit)";
         return { plan, source, sc };
       }
+      // A plan that parks one more bus is also valid here. Try each in the
+      // background, so a plan for fewer buses can never beat this one.
+      async function improve(chosen: Plan, again: boolean) {
+        const spare = raw.seats
+          .map((n, i) => (n ? i : -1))
+          .filter((i) => i >= 0);
+        for (const i of [...(again ? [-1] : []), ...spare]) {
+          await new Promise((ok) => setTimeout(ok, 50));
+          if (ticket !== latest.current) return;
+          const seats = raw.seats.map((n, j) => (j === i ? 0 : n));
+          if (people > seats.reduce((a, n) => a + n, 0)) continue;
+          const tried = await solve({ ...raw, seats }).catch(() => undefined);
+          if (!tried || check(tried.plan, raw) || score(tried.plan) >= score(chosen))
+            continue;
+          if (ticket !== latest.current) return;
+          chosen = tried.plan;
+          R({
+            plan: chosen,
+            source:
+              tried.source.split(" · ")[0] +
+              " · best of every bus parked in turn" +
+              (again ? " · Apply schedule to send it to the portals" : ""),
+            key,
+            combined: false,
+          });
+        }
+      }
       // The live session already re-planned for these absences: show exactly
       // the routes the portals use when nothing else was changed here.
       const livePlan = live?.published ? live.plan : null;
@@ -468,6 +497,8 @@ export function Planner({
           combined: false,
         });
         A(false);
+        W(false);
+        await improve(livePlan, true);
         return;
       }
       // Solve with and without combined stops and keep whichever is better,
@@ -490,28 +521,7 @@ export function Planner({
       R({ plan: chosen, source, key, combined });
       A(false);
       W(false);
-      // A plan that parks one more bus is also valid here. Try each in the
-      // background, so a plan for fewer buses can never beat this one.
-      const spare = raw.seats
-        .map((n, i) => (n ? i : -1))
-        .filter((i) => i >= 0);
-      for (const i of spare) {
-        await new Promise((ok) => setTimeout(ok, 50));
-        if (ticket !== latest.current) return;
-        const seats = raw.seats.map((n, j) => (j === i ? 0 : n));
-        if (people > seats.reduce((a, n) => a + n, 0)) continue;
-        const tried = await solve({ ...raw, seats }).catch(() => undefined);
-        if (!tried || check(tried.plan, raw) || score(tried.plan) >= score(chosen))
-          continue;
-        if (ticket !== latest.current) return;
-        chosen = tried.plan;
-        R({
-          plan: chosen,
-          source: tried.source.split(" · ")[0] + " · best of every bus parked in turn",
-          key,
-          combined: false,
-        });
-      }
+      await improve(chosen, false);
     } catch (e) {
       if (ticket !== latest.current) return;
       R(undefined);
@@ -808,6 +818,19 @@ export function Planner({
                 </span>
               </div>
             </div>
+          )}
+          {valid.plan.some((r) => r.length > 2) && (
+            <p className="ontime">
+              Every bus reaches school by{" "}
+              <b>
+                {clock(
+                  Math.max(
+                    ...valid.plan.filter((r) => r.length > 2).map((r) => r.at(-1)![1]),
+                  ),
+                )}
+              </b>{" "}
+              · at least {BUFFER} min before school starts at {SCHOOL}
+            </p>
           )}
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4 pt-5">
             {[

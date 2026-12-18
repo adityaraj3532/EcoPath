@@ -24,6 +24,11 @@ class Scenario(BaseModel):
     # Minutes a pickup may move from its usual time. Daily re-plans keep this
     # small so families see a steady pickup time.
     window: int = Field(default=25, ge=5, le=25)
+    # Minute of the day school starts; buses arrive BUFFER minutes earlier.
+    school: int = Field(default=480, ge=420, le=540)
+
+
+BUFFER = 5
 
 
 def solve(s: Scenario):
@@ -71,10 +76,12 @@ def optimize(s):
     for i, n in enumerate(nodes[1:], 1):
         target = s.times[n - 1] - 405
         clock.CumulVar(manager.NodeToIndex(i)).SetRange(
-            max(0, target - s.window) * 60, min(80, target + s.window) * 60
+            max(0, target - s.window) * 60,
+            min(s.school - BUFFER - 405, target + s.window) * 60,
         )
     for v in range(8):
         clock.SetSpanUpperBoundForVehicle(s.limit * 60, v)
+        clock.CumulVar(routing.End(v)).SetMax((s.school - BUFFER - 405) * 60)
         routing.AddVariableMaximizedByFinalizer(clock.CumulVar(routing.Start(v)))
     params = cp.DefaultRoutingSearchParameters()
     params.first_solution_strategy = (

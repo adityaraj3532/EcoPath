@@ -2,7 +2,7 @@
 
 from datetime import datetime, timezone, timedelta
 from math import ceil
-from .planner import roads, solve, Scenario
+from .planner import roads, solve, Scenario, BUFFER
 from threading import RLock
 from secrets import token_urlsafe
 from typing import Literal
@@ -131,6 +131,10 @@ def verified_stops(d, plan):
         require(
             0 <= path[0][1] <= path[-1][1] <= 5400 and path[-1][1] - path[0][1] <= 3600
         )
+        require(
+            path[-1][1] <= (SCHOOL - BUFFER - 405) * 60,
+            "Bus would reach school less than 5 minutes before 08:00",
+        )
         for j, ((a, start), (b, end)) in enumerate(zip(path, path[1:])):
             require(0 <= b < len(roads["ids"]))
             require(
@@ -145,7 +149,7 @@ def verified_stops(d, plan):
             stop = d["stops"][k]
             h, m = map(int, d["usual"].get(k, stop["time"]).split(":"))
             require(
-                end <= 4800 and abs(end - (60 * h + m - 405) * 60) <= 1500,
+                end <= (SCHOOL - BUFFER - 405) * 60 and abs(end - (60 * h + m - 405) * 60) <= 1500,
                 "Outside pickup window",
             )
             hour, minute = divmod(405 + end // 60, 60)
@@ -159,6 +163,8 @@ def log(p, message):
 
 # Daily plans keep each pickup within this many minutes of its usual time.
 WINDOW = 15
+# School starts at 08:00 (minute of the day); every bus must arrive by then.
+SCHOOL = 480
 PER_BUS = 15000
 
 
@@ -293,6 +299,7 @@ def replan(d, reason):
                     limit=60,
                     vehicle_cost=PER_BUS,
                     window=window,
+                    school=SCHOOL,
                 )
             )
             break
