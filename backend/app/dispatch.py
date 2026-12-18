@@ -35,6 +35,7 @@ class Stop(Model):
 
 
 class Roster(Model):
+    reserve: int = Field(default=0, ge=0, le=1)
     mileage: list[float] = Field(
         default_factory=lambda: [6.0] * 10, min_length=10, max_length=10
     )
@@ -270,7 +271,7 @@ def adopt(d, cmd):
         used = {p["stop"] for p in people.values() if routed(p)}
         changes = verified_stops(d, cmd.plan)
         require(used and used == changes.keys(), "Route must cover exactly the present pickups")
-        seats = [0 if b in cmd.down else n for b, n in enumerate(d["seats"])]
+        seats = [0 if b in cmd.down else n for b, n in enumerate(planning_seats(d))]
         for bus in range(10):
             require(
                 sum(routed(p) and changes[p["stop"]]["bus"] == bus for p in people.values())
@@ -321,6 +322,10 @@ def adopt(d, cmd):
     )
 
 
+def planning_seats(d):
+    return [max(0, n - d["reserve"]) for n in d["seats"]]
+
+
 def replan(d, reason):
     """Re-plan today's routes for the fewest buses after attendance changes.
 
@@ -348,7 +353,7 @@ def replan(d, reason):
     window = WINDOW
     try:
         plan = solve(Scenario(
-            demand=demand, seats=d["seats"], times=times, traffic=1, limit=60,
+            demand=demand, seats=planning_seats(d), times=times, traffic=1, limit=60,
             vehicle_cost=PER_BUS, window=window, school=SCHOOL, mileage=d["mileage"],
         ))
         changes = verified_stops(d, plan)
@@ -570,7 +575,7 @@ def start(body: Roster):
             date=service_day(), seen=time(),
             pupils=pupils,
             stops=stops,
-            seats=body.seats,
+            seats=body.seats, reserve=body.reserve,
             mileage=body.mileage,
             drivers=body.drivers,
             phones=body.phones,
@@ -682,7 +687,7 @@ def act(cmd: Command, x_dispatch: str = Header()):
                         for q in people.values()
                     )
                     require(
-                        count < d["seats"][bus], "No available seats for that stop."
+                        count < planning_seats(d)[bus], "No available seats for that stop."
                     )
                     p.update(name=req["name"], grade=req["grade"])
                     p[field] = req["stop"]
@@ -813,7 +818,7 @@ def act(cmd: Command, x_dispatch: str = Header()):
                             routed(p) and changes[p["stop"]]["bus"] == bus
                             for p in people.values()
                         )
-                        <= d["seats"][bus],
+                        <= planning_seats(d)[bus],
                         "Bus over capacity",
                     )
                 apply_plan(d, cmd.plan, changes)

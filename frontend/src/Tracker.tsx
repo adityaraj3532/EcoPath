@@ -633,7 +633,7 @@ export function TrackerDemo() {
     trip: "Active",
     done: route.filter((s) => s.done).length,
     stops: route.length,
-    seats: 32,
+    seats: initial.buses[replay.plan.indexOf(plan)].seats,
     riders: 0,
     onboard: 0,
   };

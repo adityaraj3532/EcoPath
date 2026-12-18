@@ -1,5 +1,4 @@
 import { useState, useEffect, useRef } from "react";
-import {Impact} from "./Impact";
 import {Network} from "./Network";
 import {
   check, refine,
@@ -46,7 +45,6 @@ function useTomorrow() {
 }
 export function Planner({
   page,
-  demo,
   save,
   focusBus,
   data,
@@ -57,7 +55,6 @@ export function Planner({
   paused: boolean;
   price: number;
   page: number;
-  demo: boolean;
   save: (d: Records) => string;
   focusBus: number;
 }) {
@@ -409,8 +406,7 @@ export function Planner({
   );
   return (
     <div className="grid gap-4 min-w-0">
-      {demo && optimize && <Impact price={price}/>}
-      {optimize && <h2 className="font-bold text-xl">Current schedule · compare proposed changes</h2>}
+      {optimize && <h2 className="font-bold text-xl">Route optimization</h2>}
       {page === 3 ? (
         <section className="panel row">
           <strong>Assigned pickup sequence</strong>
@@ -562,8 +558,8 @@ export function Planner({
         </>
       )}
       <p>
-        {page===3?"Assigned sequence":"Compared with saved routes · "+absent.length+" absent · target ±"+WINDOW+" min"}
-        {" "}· College arrival by 07:55 · 2 min per stop · Traffic {traffic}× · Estimated bus emissions only
+        {page===3?"Assigned sequence":"Compared with original routes · "+absent.length+" absent · target ±"+WINDOW+" min"}
+        {" "}· One spare seat reserved per bus · College arrival by 07:55 · 2 min per stop · Traffic {traffic}× · Estimated bus emissions only
       </p>
       {message && <strong role="alert">{message}</strong>}
       {note && <strong role="status">{note}</strong>}
@@ -641,7 +637,7 @@ export function Planner({
                   {Math.round(
                     (100 * people) /
                       valid.plan.reduce(
-                        (n, r, i) => n + (r.length > 2 ? s.seats[i] : 0),
+                        (n, r, i) => n + (r.length > 2 ? data.buses[i].seats : 0),
                         0,
                       ),
                   )}
@@ -652,7 +648,7 @@ export function Planner({
                   {Math.round(
                     (100 * usualPeople) /
                       baseline.reduce(
-                        (n, r, i) => n + (r.length > 2 ? before0.seats[i] : 0),
+                        (n, r, i) => n + (r.length > 2 ? original.buses[i].seats : 0),
                         0,
                       ),
                   )}
@@ -752,12 +748,12 @@ export function Planner({
                   paddingLeft: 8,
                 }}
               >
-                Bus 0{i + 1} ·{" "}
+                {data.buses[i].id} ·{" "}
                 {load(
                   r.map((a) => a[0]),
                   valid && !before ? s : raw,
                 )}{" "}
-                / {s.seats[i]} · {distance(r).toFixed(1)} km
+                / {data.buses[i].seats} · {distance(r).toFixed(1)} km
               </summary>
               {r.length > 2
                 ? r.map(([n, t], j) => (

@@ -210,7 +210,7 @@ function Profile({ s, act }: { s: State; act: Act }) {
             <option key={o.id} value={o.id}>
               {o.name} · {label(o.bus)}{" "}
               {pickup &&
-                " · " + o.time + " · " + o.available + " seats free today"}
+                " · " + o.time + " · " + Math.max(0, o.available - 1) + " seats available after reserve"}
             </option>
           ))}
         </select>
@@ -1208,7 +1208,7 @@ export function liveKey(scope = "demo") {
   if (offline) return "admin";
   try {
     const store = scope === "demo" ? localStorage : sessionStorage;
-    return store.getItem("ecopath.kalyan.dispatch." + scope) || "";
+    return store.getItem("ecopath.kalyan.dispatch.v3." + scope) || "";
   } catch {
     return "";
   }
@@ -1222,7 +1222,7 @@ export async function demoPortal(role: Exclude<Role, "admin">) {
   return token;
 }
 export function Portals({ data, save, manage, scope, studentsOnly }: Props) {
-  const storage = "ecopath.kalyan.dispatch." + scope;
+  const storage = "ecopath.kalyan.dispatch.v3." + scope;
   const store = scope === "demo" ? localStorage : sessionStorage;
   const [key, K] = useState(() => {
     try {

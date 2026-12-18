@@ -32,7 +32,7 @@ export function inputs(
   return {
     demand,
     times: stops.map((s) => minute(s.time)),
-    seats: data.buses.map((b, i) => (b.active && i !== offline ? b.seats : 0)),
+    seats: data.buses.map((b, i) => (b.active && i !== offline ? Math.max(0,b.seats - 1) : 0)),
     traffic,
     limit,
   };

@@ -85,7 +85,7 @@ export function Seats({ s }: { s: State }) {
       </strong>
       <p>
         {m.onboard} onboard · {m.capacity - m.available - m.onboard} reserved ·{" "}
-        {m.delay} min delay
+        {m.delay} min delay · One seat held in reserve per bus
       </p>
       <progress
         className="w-full accent-emerald-700"

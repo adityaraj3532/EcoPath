@@ -198,7 +198,7 @@ function replan(d: Drill, reason: string) {
   const s = {
     demand,
     times: ids.map((id) => minute(d.usual[id] ?? "07:20")),
-    seats: d.buses.map((b) => (b.active ? b.seats : 0)),
+    seats: d.buses.map((b) => (b.active ? Math.max(0, b.seats - 1) : 0)),
     traffic: 1,
     limit: 60,
     vehicle_cost: perBus,
@@ -354,6 +354,7 @@ export async function start(data: Records) {
     drivers = data.buses.map((b) => b.driver);
   if (!offline)
     return send("", {
+      reserve: 1,
       pupils,
       drivers,
       phones: data.buses.map((b) => b.phone ?? ""),
@@ -647,7 +648,7 @@ export async function dispatch(key: string, c?: Action): Promise<State> {
               (p) =>
                 p !== child &&
                 d.stops.find((o) => o.id === p[field])?.bus === bus,
-            ).length >= d.buses[bus].seats
+            ).length >= d.buses[bus].seats - 1
           )
             throw Error("No available seats for that stop.");
           child[field === "stop" ? "stopTime" : "dropTime"] = req.preferred;
@@ -839,7 +840,7 @@ export async function dispatch(key: string, c?: Action): Promise<State> {
 // The synthetic demo session is shared by every tab of this browser, so a
 // driver tab and a student tab see the same bus. Real invitations are not.
 export async function openDemoRole(role: Exclude<Role, "admin">) {
-  const storage = "ecopath.kalyan.dispatch.demo";
+  const storage = "ecopath.kalyan.dispatch.v3.demo";
   let key = offline ? (drill ? "admin" : "") : localStorage.getItem(storage);
   let state: State | undefined;
   if (key) {

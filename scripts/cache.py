@@ -7,14 +7,14 @@ baseline = [
     [0] + [i for i, k in enumerate(ids) if k // 100 == b] + [0] for b in range(10)
 ]
 s = Scenario(
-    demand=[6 if k < 800 else 8 for k in ids[1:]],
-    seats=[32, 32, 35, 30, 30, 32, 35, 30, 32, 32],
+    demand=[4 if k < 800 else (6 if k % 100 == 0 else 5) for k in ids[1:]],
+    seats=[19, 24, 19, 24, 24, 19, 19, 24, 24, 24],
     times=[440 + 6 * (k % 100) for k in ids[1:]],
     traffic=1,
-    limit=60,
+    limit=60, window=10,
 )
-plan = solve(s)
-seed = solve(Scenario(**s.model_dump(exclude={"vehicle_cost","window"}),vehicle_cost=15000,window=15))
+seed = solve(Scenario(**s.model_dump(exclude={"vehicle_cost","window"}),vehicle_cost=15000,window=10,mileage=[6,6.2,5.8,6.5,6.3,6,5.7,6.4,6.1,6.2]))
+plan=seed
 (root/"data/seed.json").write_text(json.dumps(dict(plan=seed,demand=s.demand)))
 print(plan, flush=True)
 cache = dict(scenario=s.model_dump(exclude_unset=True), plan=plan, legs={})

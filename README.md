@@ -4,7 +4,7 @@
 
 The existing Windows bundle and workspace keep their EcoRoute filenames for compatibility.
 
-B. K. Birla College transport demo, Kalyan, Maharashtra. The campus location is approximate. The 160 fictional students (routes about half full, as fixed school routes often run), 38 pickup points and 10 buses are simulated. Do not use as an official college schedule.
+B. K. Birla College transport demo, Kalyan, Maharashtra. The campus location is approximate. The 160 fictional students, 38 pickup points and 10 buses are simulated. Do not use as an official college schedule.
 
 ## Start on Windows
 
@@ -97,8 +97,8 @@ This is not a production identity, custody or location monitoring service. Real 
 
 In Students, import a simple unquoted CSV with headers `name,class,latitude,longitude`. Example synthetic row, `Sample A,6B,28.599,77.335`. Review the proposed common stops and adjust manually before confirming. The 500 m screen uses straight-line distance to existing mapped stops. It cannot certify sidewalks, crossings or accessibility. Road costs still come from the OSRM matrix.
 
-Migration 004 adds scoped tables and read policies for guardian links, vehicles, assignments, approvals, trips, locations, events, reservations and reports. The running dispatch sandbox remains in memory and does not write these tables. Roster sync uses the earlier Supabase snapshot RPC. Demo invitations stand in for verified school identities. Activity and audit records expire with the session. Production requires authenticated enrollment, durable workflows, encrypted hosting, independent vehicle and guardian verification and formal retention controls. The fleet solver uses eight bus slots. Private offers are one matching pair at a time. The app does not deliver external emergency alerts, push notifications or measured fuel telemetry.
+Migration 004 adds scoped tables and read policies for guardian links, vehicles, assignments, approvals, trips, locations, events, reservations and reports. The running dispatch sandbox remains in memory and does not write these tables. Roster sync uses the earlier Supabase snapshot RPC. Demo invitations stand in for verified school identities. Activity and audit records expire with the session. Production requires authenticated enrollment, durable workflows, encrypted hosting, independent vehicle and guardian verification and formal retention controls. The fleet solver uses ten bus slots. Private offers are one matching pair at a time. The app does not deliver external emergency alerts, push notifications or measured fuel telemetry.
 
-### Demo attendance comparison
+### Kalyan fleet capacity
 
-In Admin → Optimize, the simulation uses the original ten Kalyan routes and the same synthetic riders on both sides. Select 100%, 80%, 60% or 40% to test a reproducible sample in free-flow traffic. The fixed demo comparison is independent of saved edits, active attendance and maintenance. Annual estimates assume 220 identical morning runs. The separate current schedule section measures incremental changes against saved assignments. The planner tests stop swaps and assigns feasible loops to vehicles by fuel consumption.
+The synthetic fleet has six 25-seat buses and four 20-seat buses. Planning holds back one seat per bus. The bundled 160-rider example uses seven buses with 170 physical seats, giving 94.1% overall occupancy. Attendance, maintenance and timing constraints can change these results. The original comparison remains visible after applying a plan.

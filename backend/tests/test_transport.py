@@ -39,11 +39,14 @@ def test_windows_bundle_and_replay():
         (Path(__file__).resolve().parents[2] / "data/replay.json").read_text()
     )
     scenario = replay["scenario"]
-    assert sum(scenario["demand"]) == 240
+    assert sum(scenario["demand"]) == 160
+    active = [i for i,r in enumerate(replay["plan"]) if len(r)>2]
+    assert len(active) == 7
+    assert sum(scenario["seats"][i]+1 for i in active) == 170
     visited = []
     for cap, route in zip(scenario["seats"], replay["plan"]):
         assert route[0][0] == route[-1][0] == 0
-        assert 0 <= route[0][1] <= route[-1][1] <= 5400
+        assert 0 <= route[0][1] <= route[-1][1] <= 4200
         assert route[-1][1] - route[0][1] <= 3600
         assert sum(scenario["demand"][n - 1] for n, t in route[1:-1]) <= cap
         for (a, start), (b, end) in zip(route, route[1:]):
@@ -52,7 +55,7 @@ def test_windows_bundle_and_replay():
             assert end - start >= ceil(roads["t"][a][b]) + (120 if a else 0)
             if b:
                 visited.append(b)
-                assert abs(end - 60 * (scenario["times"][b - 1] - 405)) <= 1500
+                assert abs(end - 60 * (scenario["times"][b - 1] - 405)) <= 600
     assert sorted(visited) == list(range(1, 39))
 
 

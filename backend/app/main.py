@@ -48,7 +48,7 @@ def demo():
         "synthetic": True,
         "students": 160,
         "buses": 10,
-        "seats": 320,
+        "seats": 230,
     }
 
 
