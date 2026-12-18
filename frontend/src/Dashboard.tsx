@@ -458,6 +458,7 @@ export function Dashboard({
             </div>
             {(page === 5 || page === 3) && (
               <Planner
+                demo={!admin}
                 page={page}
                 save={save}
                 focusBus={page === 3 ? selected : -1}

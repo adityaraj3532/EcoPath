@@ -1,7 +1,8 @@
 import { useState, useEffect, useRef } from "react";
+import {Impact} from "./Impact";
 import {Network} from "./Network";
 import {
-  check,
+  check, refine,
   clock,
   distance,
   inputs,
@@ -45,6 +46,7 @@ function useTomorrow() {
 }
 export function Planner({
   page,
+  demo,
   save,
   focusBus,
   data,
@@ -55,6 +57,7 @@ export function Planner({
   paused: boolean;
   price: number;
   page: number;
+  demo: boolean;
   save: (d: Records) => string;
   focusBus: number;
 }) {
@@ -125,7 +128,7 @@ export function Planner({
   async function applyPlan() {
     if (
       !valid ||
-      // Plans may have widened the pickup window when 15 minutes did not fit.
+      // Manual planning can use a wider window than nightly dispatch.
       check(valid.plan, { ...s, window: 25 } as typeof s) ||
       !confirm(
         "Replace assigned buses and planned pickup times with this schedule?" +
@@ -261,6 +264,7 @@ export function Planner({
             ? "OR-Tools · cached replay"
             : "Fleet reduction search";
         }
+        plan = refine(plan, sc, data.buses.map(b=>b.mileage));
         const problem = check(plan, sc);
         if (problem) throw Error(problem);
         const memo = JSON.stringify({ ...sc, seats: null });
@@ -392,6 +396,8 @@ export function Planner({
   );
   return (
     <div className="grid gap-4 min-w-0">
+      {demo && optimize && <Impact price={price}/>}
+      {optimize && <h2 className="font-bold text-xl">Current schedule · compare proposed changes</h2>}
       {page === 3 ? (
         <section className="panel row">
           <strong>Assigned pickup sequence</strong>
@@ -543,13 +549,8 @@ export function Planner({
         </>
       )}
       <p>
-        {page === 3
-          ? "Original sequence"
-          : absent.length
-            ? "Today only · " + absent.length + " absent · pickups within " + WINDOW + " min of usual · compared with the usual day"
-            : "Review before applying · pickups within " + WINDOW + " min of usual · compared with the usual day"}{" "}
-        · School round trip by 08:15 · 2 min per stop · Pickup flexibility ±25
-        min · Traffic {traffic}× · Estimated bus emissions only
+        {page===3?"Assigned sequence":"Compared with saved routes · "+absent.length+" absent · target ±"+WINDOW+" min"}
+        {" "}· College arrival by 07:55 · 2 min per stop · Traffic {traffic}× · Estimated bus emissions only
       </p>
       {message && <strong role="alert">{message}</strong>}
       {note && <strong role="status">{note}</strong>}
@@ -562,10 +563,10 @@ export function Planner({
         <section className="panel p-5 result">
           <div className="flex flex-wrap justify-between gap-3">
             <strong>{valid.source}</strong>
+            <p className="w-full">Changes below are relative to the saved routes. Applying this schedule updates that comparison.</p>
             {!issue && base.km > 0 && (
               <b className="text-emerald-700">
-                {((100 * (base.km - after.km)) / base.km).toFixed(1)}% less
-                distance
+                {((100 * Math.abs(base.km - after.km)) / base.km).toFixed(2)}% {after.km<=base.km?"less":"more"} distance
               </b>
             )}
             {optimize && !absent.length && !before && (
@@ -614,10 +615,10 @@ export function Planner({
                 </span>
               </div>
               <div>
-                <b>{(base.fuel - after.fuel).toFixed(1)} L</b>
+                <b>{Math.abs(base.fuel - after.fuel).toFixed(2)} L</b>
                 <span>
-                  diesel saved per morning · ₹
-                  {Math.round((base.fuel - after.fuel) * price).toLocaleString(
+                  diesel {base.fuel >= after.fuel ? "saved" : "extra"} per morning · ₹
+                  {Math.round(Math.abs(base.fuel - after.fuel) * price).toLocaleString(
                     "en-IN",
                   )}
                 </span>
@@ -646,9 +647,9 @@ export function Planner({
                 </span>
               </div>
               <div>
-                <b>{(base.co2 - after.co2).toFixed(1)} kg</b>
+                <b>{Math.abs(base.co2 - after.co2).toFixed(2)} kg</b>
                 <span>
-                  CO₂ saved · {((base.co2 - after.co2) * 220).toFixed(0)} kg
+                  CO₂ {base.co2 >= after.co2 ? "saved" : "extra"} · {(Math.abs(base.co2 - after.co2) * 220).toFixed(0)} kg
                   over 220 school days
                 </span>
               </div>
@@ -656,7 +657,7 @@ export function Planner({
           )}
           {valid.plan.some((r) => r.length > 2) && (
             <p className="ontime">
-              Every bus reaches school by{" "}
+              Latest planned campus arrival{" "}
               <b>
                 {clock(
                   Math.max(

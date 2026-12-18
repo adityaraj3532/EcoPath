@@ -49,7 +49,7 @@ export function orders(data: Records, s: Scenario) {
 export function load(path: number[], s: Scenario) {
   return path.reduce((sum, n) => sum + (s.demand[n - 1] || 0), 0);
 }
-/** Minutes a pickup may move from its usual time (daily plans use 15). */
+/** Minutes a pickup may move from its usual time (daily plans use 10). */
 export const span = (s: Scenario) =>
   (s as Scenario & { window?: number }).window ?? 25;
 /** School starts at 08:00; buses arrive at least BUFFER minutes earlier. */
@@ -390,4 +390,73 @@ export function combine(s: Scenario, radius: number): Merge {
     avg: students ? total / students : 0,
     max,
   };
+}
+
+/** Exchange stops even when neither full bus could take another group first.
+ * Then minimize diesel over all feasible assignments of loops to vehicles.
+ */
+export function refine(plan: Plan, s: Scenario, mileage: number[]): Plan {
+  if (check(plan, s)) return plan;
+  const loops = plan.slice();
+  for (let pass = 0; pass < 6; pass++) {
+    let changed = false;
+    const stops = paths(loops);
+    for (let i = 0; i < loops.length; i++)
+      for (let j = i; j < loops.length; j++) {
+        const a = stops[i],
+          b = stops[j];
+        for (let x = 0; x < a.length; x++)
+          for (let y = i === j ? x + 1 : 0; y < b.length; y++) {
+            [a[x], b[y]] = [b[y], a[x]];
+            const u = schedule(a, s),
+              v = schedule(b, s);
+            if (
+              distance(u) + distance(v) <
+                distance(loops[i]) + distance(loops[j]) - 1e-6 &&
+              fits(u, s.seats[i], s) &&
+              fits(v, s.seats[j], s)
+            ) {
+              loops[i] = u;
+              loops[j] = v;
+              changed = true;
+            } else [a[x], b[y]] = [b[y], a[x]];
+          }
+      }
+    if (!changed) break;
+  }
+  // Ten vehicles give at most 1,024 subsets. Keep the original assignment on ties.
+  const active = loops
+    .map((r, i) => ({
+      i,
+      km: distance(r),
+      riders: load(
+        r.map(([n]) => n),
+        s,
+      ),
+    }))
+    .filter((o) => o.riders);
+  const memo = new Map<number, { fuel: number; buses: number[] }>();
+  function assign(k: number, mask: number): { fuel: number; buses: number[] } {
+    if (k === active.length) return { fuel: 0, buses: [] };
+    const cached = memo.get(mask);
+    if (cached) return cached;
+    const { i, km, riders } = active[k];
+    let best = { fuel: Infinity, buses: [] as number[] };
+    for (let offset = 0; offset < s.seats.length; offset++) {
+      const bus = (i + offset) % s.seats.length;
+      if (mask & (1 << bus) || riders > s.seats[bus]) continue;
+      const rest = assign(k + 1, mask | (1 << bus));
+      const fuel = km / mileage[bus] + rest.fuel;
+      if (fuel < best.fuel - 1e-8) best = { fuel, buses: [bus, ...rest.buses] };
+    }
+    memo.set(mask, best);
+    return best;
+  }
+  const result = loops.map(() => schedule([], s));
+  assign(0, 0).buses.forEach((bus, k) => {
+    result[bus] = loops[active[k].i];
+  });
+  const fuel = (p: Plan) =>
+    p.reduce((sum, r, i) => sum + distance(r) / mileage[i], 0);
+  return !check(result, s) && fuel(result) < fuel(plan) - 1e-8 ? result : plan;
 }
