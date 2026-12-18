@@ -4,7 +4,7 @@
 
 The existing Windows bundle and workspace keep their EcoRoute filenames for compatibility.
 
-B. K. Birla College transport demo, Kalyan, Maharashtra. The campus location is approximate. The 240 fictional students, 38 pickup points and 10 buses are simulated. Do not use as an official college schedule.
+B. K. Birla College transport demo, Kalyan, Maharashtra. The campus location is approximate. The 160 fictional students (routes about half full, as fixed school routes often run), 38 pickup points and 10 buses are simulated. Do not use as an official college schedule.
 
 ## Start on Windows
 
