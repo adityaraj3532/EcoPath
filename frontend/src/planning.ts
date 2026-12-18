@@ -47,6 +47,9 @@ export function orders(data: Records, s: Scenario) {
 export function load(path: number[], s: Scenario) {
   return path.reduce((sum, n) => sum + (s.demand[n - 1] || 0), 0);
 }
+/** Minutes a pickup may move from its usual time (daily plans use 10). */
+export const span = (s: Scenario) =>
+  (s as Scenario & { window?: number }).window ?? 25;
 function travel(a: number, b: number, s: Scenario) {
   return Math.ceil(roads.t[a][b] * s.traffic) + (a ? 120 : 0);
 }
@@ -56,7 +59,7 @@ export function schedule(path: number[], s: Scenario) {
   let next = 0;
   for (const n of [...path].reverse()) {
     t = Math.min(
-      (Math.min(s.times[n - 1] + 25, 485) - 405) * 60,
+      (Math.min(s.times[n - 1] + span(s), 485) - 405) * 60,
       t - travel(n, next, s),
     );
     result.unshift([n, t]);
@@ -90,7 +93,7 @@ export function check(plan: Plan, s: Scenario) {
         [prev, depart] = route[j - 1];
       if (t - depart < travel(prev, n, s)) return "Travel time conflict.";
       if (!n) continue;
-      if (t > 4800 || Math.abs(t - (s.times[n - 1] - 405) * 60) > 1500)
+      if (t > 4800 || Math.abs(t - (s.times[n - 1] - 405) * 60) > span(s) * 60)
         return "Pickup window missed on Bus 0" + (i + 1) + ".";
       if (seen.has(n) || !s.demand[n - 1]) return "Unexpected pickup.";
       seen.add(n);
@@ -131,7 +134,7 @@ export function local(s: Scenario, base: Plan) {
           const route = schedule(copy, s);
           if (
             route[0][1] < 5400 - s.limit * 60 ||
-            route.slice(1, -1).some(([k, t]) => t < (s.times[k - 1] - 430) * 60)
+            route.slice(1, -1).some(([k, t]) => t < (s.times[k - 1] - 405 - span(s)) * 60)
           )
             continue;
           const delta = distance(route) - old;
@@ -175,7 +178,7 @@ function fits(route: Route, seats: number, s: Scenario) {
     const [n, t] = route[j],
       [prev, depart] = route[j - 1];
     if (t - depart < travel(prev, n, s)) return false;
-    if (n && (t > 4800 || Math.abs(t - (s.times[n - 1] - 405) * 60) > 1500))
+    if (n && (t > 4800 || Math.abs(t - (s.times[n - 1] - 405) * 60) > span(s) * 60))
       return false;
   }
   return true;
@@ -293,6 +296,22 @@ export function lean(s: Scenario, base: Plan) {
     }
   }
   return polish(s, best);
+}
+/**
+ * Fewest-bus plan that keeps pickups as close to their usual time as
+ * possible: try the scenario's window first, widen only if nothing fits.
+ */
+export function leanWithin(s: Scenario, base: Plan) {
+  const first = span(s);
+  let error: unknown;
+  for (const window of [first, 15, 25].filter((w, i, a) => w >= first && a.indexOf(w) === i)) {
+    try {
+      return { plan: lean({ ...s, window } as Scenario, base), window };
+    } catch (e) {
+      error = e;
+    }
+  }
+  throw error;
 }
 /** Straight-line walking metres between two road-matrix nodes. */
 export function walk(a: number, b: number) {

@@ -50,7 +50,7 @@ import {
 import { Network } from "./Network";
 import { useRecords, derive, reg, type Admin, type Records } from "./records";
 import { Manage } from "./Manage";
-import { FleetTable } from "./Fleet";
+import { FleetTable, FleetChart } from "./Fleet";
 const tabs = [
   "Overview",
   "Students",
@@ -540,61 +540,17 @@ export function Dashboard({
                     )}
                   </section>
                 )}
-                <section className="panel">
-                  <div className="row">
-                    <strong>Fleet occupancy</strong>
-                    <b>
-                      {capacity
-                        ? ((100 * students.length) / capacity).toFixed(1) + "%"
-                        : "No service"}
-                    </b>
-                  </div>
-                  <div className="fleetrows px-4 pb-3">
-                    {fleet.map((b, i) => (
-                      <button
-                        key={i}
-                        onMouseEnter={() => {
-                          if (b.active) preview(i);
-                        }}
-                        onMouseLeave={() => preview(-1)}
-                        onFocus={() => preview(i)}
-                        onBlur={() => preview(-1)}
-                        aria-pressed={selected === i}
-                        data-lit={hover === i}
-                        onClick={() => {
-                          preview(-1);
-                          pick(selected === i ? -1 : i);
-                          if (page === 2) go(3);
-                        }}
-                        className={
-                          "flex w-full items-center gap-3 h-10 rounded-lg hover:bg-gray-50 px-1 " +
-                          (selected === i ? "bg-emerald-50" : "")
-                        }
-                      >
-                        <span
-                          className="rounded-full size-2.5"
-                          style={{ background: b.color }}
-                        />
-                        <b>
-                          {b.id}
-                          {!b.active ? " · Off" : ""}
-                        </b>
-                        {page !== 0 && <span>{b.area}</span>}
-                        <span className="flex-1 bg-gray-100 rounded-full h-2">
-                          <span
-                            className="block rounded-full h-full origin-left"
-                            style={{
-                              background: b.color,
-                              width: (100 * b.riders) / b.seats + "%",
-                              animation: "fillbar .7s ease-out",
-                            }}
-                          />
-                        </span>
-                        {b.riders} / {b.seats}
-                      </button>
-                    ))}
-                  </div>
-                </section>
+                <FleetChart
+                  fleet={fleet}
+                  selected={selected}
+                  preview={preview}
+                  compact={!page}
+                  pick={(i) => {
+                    preview(-1);
+                    pick(selected === i ? -1 : i);
+                    if (page === 2) go(3);
+                  }}
+                />
               </div>
             )}
             {page === 2 && (

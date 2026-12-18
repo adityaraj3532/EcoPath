@@ -15,7 +15,8 @@ import {
   inputs,
   legs,
   load,
-  lean,
+  leanWithin,
+  span,
   combine,
   used,
   perBus,
@@ -28,7 +29,9 @@ import {
   type Route,
 } from "./planning";
 import { reg, type Records } from "./records";
-import { Download, Play, Pause, RefreshCw, Search } from "lucide-react";
+import { useLive } from "./Portals";
+import { WINDOW } from "./dispatch";
+import { Download, Play, Pause, RefreshCw, Search, UserX } from "lucide-react";
 type Point = [number, number];
 function point(n: number): Point {
   return [roads.points[n][1], roads.points[n][0]];
@@ -186,19 +189,15 @@ function Track({
     </>
   );
 }
-/** Tomorrow's attendance and maintenance, kept on this device. */
-type Tomorrow = { absent: number[]; down: number[] };
+/** Buses the admin takes out for maintenance, kept on this device. */
+type Tomorrow = { down: number[] };
 const tomorrowKey = "ecoroute.tomorrow.v1";
 function useTomorrow() {
   const [value, set] = useState<Tomorrow>(() => {
     try {
-      return {
-        absent: [],
-        down: [],
-        ...JSON.parse(localStorage.getItem(tomorrowKey) || "{}"),
-      };
+      return { down: [], ...JSON.parse(localStorage.getItem(tomorrowKey) || "{}") };
     } catch {
-      return { absent: [], down: [] };
+      return { down: [] };
     }
   });
   return [
@@ -244,15 +243,20 @@ export function Planner({
   const usual = { ...inputs(data, traffic), vehicle_cost: perBus };
   const optimize = page === 5;
   const pupils = data.pupils.filter((p) => !p.archived);
+  // Absences come only from parents cancelling a ride in their portal.
+  const live = useLive();
+  const reported = live?.pupils?.filter((p) => p.cancelled) ?? [];
   const absent = optimize
-    ? tomorrow.absent.filter((id) => pupils.some((p) => p.id === id))
+    ? reported.map((p) => p.id).filter((id) => pupils.some((p) => p.id === id))
     : [];
   const down = optimize
     ? tomorrow.down.filter((i) => data.buses[i]?.active)
     : [];
-  // Tomorrow: only students who will ride, only buses not in maintenance.
+  // Today: only students still riding, only buses not in maintenance, and
+  // each pickup within WINDOW minutes of its usual time.
   const raw = {
     ...usual,
+    window: WINDOW,
     demand: roads.ids
       .slice(1)
       .map(
@@ -284,7 +288,8 @@ export function Planner({
   function applyPlan() {
     if (
       !valid ||
-      check(valid.plan, s) ||
+      // Plans may have widened the pickup window when 10 minutes did not fit.
+      check(valid.plan, { ...s, window: 25 } as typeof s) ||
       !confirm(
         "Replace assigned buses and planned pickup times with this schedule?" +
           (merged?.stops
@@ -341,32 +346,80 @@ export function Planner({
       // One bus is worth perBus metres of driving.
       const score = (p: Plan) =>
         summary(p, data).km + (perBus / 1000) * used(p);
-      async function solve(sc: Parameters<typeof lean>[0]) {
+      async function solve(sc: Parameters<typeof leanWithin>[0]) {
         let plan: Plan | undefined,
           source = "OR-Tools · new solve";
         if (location.protocol !== "file:") {
-          const response = await fetch("/api/v1/optimize", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(sc),
-            signal: AbortSignal.timeout(10000),
-          }).catch(() => null);
-          if (response?.ok) plan = await response.json();
-          else if (response?.status === 422)
-            throw Error(String((await response.json()).detail));
+          // Keep pickups near their usual time; widen only if nothing fits.
+          let detail = "";
+          for (const window of [span(sc), 15, 25].filter(
+            (w, i, a) => w >= span(sc) && a.indexOf(w) === i,
+          )) {
+            const next = { ...sc, window } as typeof sc;
+            const response = await fetch("/api/v1/optimize", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(next),
+              signal: AbortSignal.timeout(10000),
+            }).catch(() => null);
+            if (response?.ok) {
+              plan = await response.json();
+              sc = next;
+              break;
+            }
+            if (response?.status !== 422) break;
+            detail = String((await response.json()).detail);
+          }
+          if (!plan && detail) throw Error(detail);
         }
         if (!plan) {
           const cached =
             JSON.stringify({ ...replay.scenario, ...sc }) ===
             JSON.stringify(replay.scenario);
-          plan = cached ? replay.plan : lean(sc, current);
+          if (cached) plan = replay.plan;
+          else {
+            const found = leanWithin(sc, current);
+            plan = found.plan;
+            sc = { ...sc, window: found.window } as typeof sc;
+          }
           source = cached
             ? "OR-Tools · cached replay"
             : "Fleet reduction search";
         }
         const problem = check(plan, sc);
         if (problem) throw Error(problem);
-        return { plan, source };
+        const w = span(sc);
+        if (w > WINDOW)
+          source += " · pickups within " + w + " min (" + WINDOW + " min did not fit)";
+        return { plan, source, sc };
+      }
+      // The live session already re-planned for these absences: show exactly
+      // the routes the portals use when nothing else was changed here.
+      const livePlan = live?.published ? live.plan : null;
+      if (
+        livePlan &&
+        !down.length &&
+        !merge?.stops &&
+        traffic === 1 &&
+        !check(livePlan, raw)
+      ) {
+        const at = live?.replanned
+          ? new Date(live.replanned.at).toLocaleTimeString([], {
+              hour: "2-digit",
+              minute: "2-digit",
+            })
+          : "";
+        if (ticket !== latest.current) return;
+        R({
+          plan: livePlan,
+          source:
+            "Live plan in the portals" +
+            (at ? " · re-planned " + at + " · " + live!.replanned!.reason : ""),
+          key,
+          combined: false,
+        });
+        A(false);
+        return;
       }
       // Solve with and without combined stops and keep whichever is better,
       // so combining never makes the plan worse than leaving stops alone.
@@ -401,7 +454,7 @@ export function Planner({
     const id = setTimeout(run, 400);
     return () => clearTimeout(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, optimize, again]);
+  }, [key, optimize, again, live?.version]);
   if (missing)
     return (
       <section className="panel p-6">
@@ -463,7 +516,7 @@ export function Planner({
             <div className="autorun" aria-live="polite">
               <span>
                 {busy
-                  ? "Re-planning for tomorrow…"
+                  ? "Re-planning…"
                   : valid
                     ? "Plan updated automatically"
                     : "Waiting for changes"}
@@ -477,7 +530,7 @@ export function Planner({
           <section className="panel p-5 grid gap-3">
             <div className="flex flex-wrap justify-between gap-3 items-center">
               <div>
-                <strong>Buses in maintenance tomorrow</strong>
+                <strong>Buses in maintenance</strong>
                 <p>
                   Ticked buses get no route. Applying the plan also marks them
                   under maintenance in Fleet.
@@ -514,65 +567,61 @@ export function Planner({
           <section className="panel p-5 grid gap-3">
             <div className="flex flex-wrap justify-between gap-3 items-center">
               <div>
-                <strong>Tomorrow’s attendance</strong>
+                <strong>Absences reported by parents</strong>
                 <p>
-                  {pupils.length - absent.length} of {pupils.length} students
-                  riding · {absent.length} absent. Untick a student who will
-                  not come; the routes re-plan on their own.
+                  {live
+                    ? reported.length
+                      ? reported.length +
+                        " of " +
+                        pupils.length +
+                        " students absent today. Routes re-plan on their own; no attendance to mark."
+                      : "No absences reported today. Every student rides."
+                    : "Open the Admin portal once to start today’s session. Parents then report absences from their portal."}
                 </p>
               </div>
-              <div className="flex gap-2 items-center">
+              {reported.length > 6 && (
                 <label className="searchbox">
                   <Search size={15} />
                   <input
-                    placeholder="Search name, reg no. or stop"
+                    placeholder="Search absent students"
                     value={query}
                     onChange={(e) => Q(e.target.value)}
                   />
                 </label>
-                <button
-                  type="button"
-                  className="pill"
-                  disabled={!absent.length}
-                  onClick={() => change({ ...tomorrow, absent: [] })}
-                >
-                  Everyone present
-                </button>
+              )}
+            </div>
+            {reported.length > 0 && (
+              <div className="attend">
+                {reported
+                  .filter((p) =>
+                    (p.name + " " + reg(p.id))
+                      .toLowerCase()
+                      .includes(query.trim().toLowerCase()),
+                  )
+                  .map((p) => {
+                    const when = p.events.find((e) =>
+                      e.text.includes("cancelled"),
+                    );
+                    return (
+                      <div key={p.id} className="off">
+                        <UserX size={16} />
+                        <span>
+                          {p.name}
+                          <small>{reg(p.id)}</small>
+                        </span>
+                        <em>
+                          {when
+                            ? new Date(when.at).toLocaleTimeString([], {
+                                hour: "2-digit",
+                                minute: "2-digit",
+                              })
+                            : "Absent"}
+                        </em>
+                      </div>
+                    );
+                  })}
               </div>
-            </div>
-            <div className="attend">
-              {pupils
-                .filter((p) => {
-                  const stop = data.stops.find((v) => v.id === p.stop);
-                  return (p.name + " " + reg(p.id) + " " + (stop?.name ?? ""))
-                    .toLowerCase()
-                    .includes(query.trim().toLowerCase());
-                })
-                .map((p) => {
-                  const here = !absent.includes(p.id);
-                  return (
-                    <label key={p.id} className={here ? "" : "off"}>
-                      <input
-                        type="checkbox"
-                        checked={here}
-                        onChange={() =>
-                          change({
-                            ...tomorrow,
-                            absent: here
-                              ? [...absent, p.id]
-                              : absent.filter((x) => x !== p.id),
-                          })
-                        }
-                      />
-                      <span>
-                        {p.name}
-                        <small>{reg(p.id)}</small>
-                      </span>
-                      <em>{here ? "Present" : "Absent"}</em>
-                    </label>
-                  );
-                })}
-            </div>
+            )}
           </section>
         </>
       )}
@@ -580,7 +629,7 @@ export function Planner({
         {page === 3
           ? "Original sequence"
           : absent.length
-            ? "Tomorrow only · " + absent.length + " absent · compared with the usual day"
+            ? "Today only · " + absent.length + " absent · pickups within " + WINDOW + " min of usual · compared with the usual day"
             : "Review before applying · compared with the usual day"}{" "}
         · School round trip by 08:15 · 2 min per stop · Pickup flexibility ±25
         min · Traffic {traffic}× · Estimated bus emissions only
