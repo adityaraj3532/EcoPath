@@ -3,22 +3,13 @@ import { openDemoRole } from "./dispatch";
 import { Decision, Seats } from "./Changes";
 import { validate } from "./records";
 import { useEffect, useRef, useState } from "react";
-import {
-  MapContainer,
-  TileLayer,
-  Marker,
-  Polyline,
-  CircleMarker,
-  Tooltip,
-  useMap,
-} from "react-leaflet";
-import L from "leaflet";
+import { BusMap, BusCard, StopTable, Chip, busLabel } from "./Live";
+import { reg } from "./records";
 import {
   BusFront,
   MapPin,
   Users,
   GraduationCap,
-  Radio,
   ClipboardCheck,
   Route,
   ArrowLeft,
@@ -33,7 +24,8 @@ import {
   type Action,
   type Role,
   type Child,
-  type GPS,
+  type BusStatus,
+  type BusInfo,
 } from "./dispatch";
 import {
   inputs,
@@ -42,8 +34,11 @@ import {
   orders,
   schedule,
   local,
+  lean,
+  used,
+  perBus,
+  distance,
   roads,
-  legs,
   replay,
   summary,
   type Plan,
@@ -98,67 +93,6 @@ function useSession(key: string) {
   return { state, error, busy, act, warn };
 }
 type Act = ReturnType<typeof useSession>["act"];
-function Follow({ pos }: { pos: GPS }) {
-  const map = useMap();
-  useEffect(() => {
-    map.panTo([pos.lat, pos.lng]);
-  }, [pos.lat, pos.lng, map]);
-  return null;
-}
-function Tracker({ gps, bus }: { gps: State["gps"]; bus: number }) {
-  const pos = gps[bus];
-  const fresh = pos && Date.now() - pos.at < 60000;
-  return (
-    <section className="panel overflow-hidden">
-      <div className="row">
-        <strong className="flex items-center gap-2">
-          <Radio size={18} />
-          {label(bus)} GPS
-        </strong>
-        <span>
-          {fresh
-            ? "Updated " + new Date(pos.at).toLocaleTimeString()
-            : "No recent signal"}
-        </span>
-      </div>
-      {fresh ? (
-        <MapContainer
-          center={[pos.lat, pos.lng]}
-          zoom={15}
-          style={{ height: 315 }}
-          scrollWheelZoom={false}
-        >
-          <TileLayer
-            url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
-            attribution="© OpenStreetMap contributors"
-          />
-          <Follow pos={pos} />
-          <Marker
-            position={[pos.lat, pos.lng]}
-            icon={L.divIcon({
-              className: "",
-              html:
-                '<b class="pin" style="background:#057755">' +
-                (bus + 1) +
-                "</b>",
-            })}
-          >
-            <Tooltip>{label(bus)}</Tooltip>
-          </Marker>
-        </MapContainer>
-      ) : (
-        <div className="signal">
-          <BusFront size={38} />
-          <p>
-            {offline
-              ? "Live sharing needs the connected server."
-              : "Waiting for the bus device to share its location."}
-          </p>
-        </div>
-      )}
-    </section>
-  );
-}
 function Profile({ s, act }: { s: State; act: Act }) {
   const p = s.child;
   const [stop, choose] = useState(p.request?.stop ?? p.stop),
@@ -304,70 +238,6 @@ function Profile({ s, act }: { s: State; act: Act }) {
     </form>
   );
 }
-function DriverRoute({ s }: { s: State }) {
-  const stops = s.stops
-    .filter((o) => s.pupils.some((p) => p.stop === o.id))
-    .sort((a, b) => a.time.localeCompare(b.time));
-  if (!s.published || !stops.length) return null;
-  const order = [0, ...stops.map((o) => roads.ids.indexOf(o.id)), 0];
-  const coords = order.map(
-    (n) => [roads.points[n][1], roads.points[n][0]] as [number, number],
-  );
-  return (
-    <section className="panel overflow-hidden">
-      <div className="row">
-        <strong>Published route</strong>
-        {stops.length} pickups
-      </div>
-      <MapContainer
-        bounds={coords}
-        boundsOptions={{ padding: [30, 30] }}
-        scrollWheelZoom={false}
-        style={{ height: 300 }}
-      >
-        {!offline && (
-          <TileLayer
-            url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
-            attribution="© OpenStreetMap contributors"
-          />
-        )}
-        {order.slice(1).map((n, i) => {
-          const path = legs[order[i] + "-" + n];
-          return (
-            <Polyline
-              key={i}
-              positions={
-                (path as [number, number][]) || [coords[i], coords[i + 1]]
-              }
-              pathOptions={{
-                weight: 4,
-                color: "#008764",
-                dashArray: path ? undefined : "6 4",
-              }}
-            />
-          );
-        })}
-        {coords.slice(0, -1).map((c, i) => (
-          <CircleMarker
-            key={i}
-            center={c}
-            radius={8}
-            fillOpacity={1}
-            color="#163f35"
-          >
-            <Tooltip permanent>
-              {i ? i + " · " + stops[i - 1].time : "School"}
-            </Tooltip>
-          </CircleMarker>
-        ))}
-      </MapContainer>
-      <p className="p-4">
-        OSRM · © OpenStreetMap contributors · Dashed lines indicate uncached
-        legs. For planning only.
-      </p>
-    </section>
-  );
-}
 function Driver({ s, act, token }: { s: State; act: Act; token: string }) {
   const active = s.metrics.trip === "Active";
   const [sharing, toggle] = useState(false),
@@ -422,6 +292,44 @@ function Driver({ s, act, token }: { s: State; act: Act; token: string }) {
   }, [sharing, token, active]);
   return (
     <>
+      <section className="dispatchHero">
+        <small>
+          Assigned bus · {s.published ? "Route published" : "Provisional route"}
+        </small>
+        <h2>
+          {s.bus.number} · {s.bus.driver}
+        </h2>
+        <b>
+          {s.route.length} stops · {s.bus.riders} students · {s.bus.done} /{" "}
+          {s.bus.stops} stops completed
+        </b>
+      </section>
+      <BusCard bus={s.bus} />
+      <section className="panel p-5 grid gap-3">
+        <strong>Today’s stops and timings</strong>
+        <p>
+          {active
+            ? "Mark each stop completed as you leave it. Students, parents and the school map update straight away."
+            : s.metrics.trip === "Completed"
+              ? "Trip completed."
+              : "Start the trip to mark stops completed or awaiting."}
+        </p>
+        <StopTable
+          route={s.route}
+          delay={s.metrics.delay}
+          toggle={
+            active
+              ? (o) =>
+                  act({
+                    action: "stopdone",
+                    stop: o.id,
+                    status: o.done ? "Awaiting" : "Completed",
+                  })
+              : undefined
+          }
+        />
+      </section>
+      <BusMap bus={s.bus} route={s.route} gps={s.gps} />
       <section className="panel p-5 grid gap-3">
         <strong>{label(s.id)} · Bus device</strong>
         <p>
@@ -493,8 +401,6 @@ function Driver({ s, act, token }: { s: State; act: Act; token: string }) {
           </>
         )}
       </section>
-      <Tracker bus={s.id} gps={s.gps} />
-      <DriverRoute s={s} />
       <section className="panel p-5">
         <strong>Passenger list · {s.pupils.length}</strong>
         {!s.published ? (
@@ -514,7 +420,9 @@ function Driver({ s, act, token }: { s: State; act: Act; token: string }) {
                       .filter((p) => p.stop === o.id)
                       .map((p) => (
                         <div className="row" key={p.id}>
-                          {p.name}
+                          <span>
+                            {p.name} <small>({reg(p.id)})</small>
+                          </span>
                           {active && p.status === "Waiting" && (
                             <button
                               onClick={() =>
@@ -561,6 +469,50 @@ function Driver({ s, act, token }: { s: State; act: Act; token: string }) {
     </>
   );
 }
+function Cancel({ s, act }: { s: State; act: Act }) {
+  const c = s.child;
+  const cancelled = c.status === "Absent" && c.cancelled !== undefined;
+  if (c.status !== "Waiting" && !cancelled) return null;
+  return (
+    <section className="panel p-5 grid gap-3">
+      <strong>Absent today?</strong>
+      {cancelled ? (
+        <>
+          <p>
+            Today’s ride is cancelled. The driver will not wait at {s.stop.name}
+            .
+          </p>
+          <button
+            disabled={s.bus.trip !== "Ready"}
+            onClick={() => act({ action: "cancel", status: "Waiting" })}
+          >
+            Restore today’s ride
+          </button>
+          {s.bus.trip !== "Ready" && (
+            <small>The bus has left, so the ride can’t be restored.</small>
+          )}
+        </>
+      ) : (
+        <>
+          <p>
+            Cancel the ride if {c.name} is absent so the driver doesn’t wait and
+            the seat is freed.
+          </p>
+          <button
+            className="action"
+            disabled={s.bus.trip === "Completed"}
+            onClick={() => {
+              if (confirm("Cancel today’s bus ride for " + c.name + "?"))
+                act({ action: "cancel", status: "Absent" });
+            }}
+          >
+            Cancel today’s ride · student absent
+          </button>
+        </>
+      )}
+    </section>
+  );
+}
 export function Family({ token, back }: { token: string; back?: () => void }) {
   const { state: s, error, act, busy } = useSession(token);
   return (
@@ -587,7 +539,9 @@ export function Family({ token, back }: { token: string; back?: () => void }) {
                   {s.child.grade} ·{" "}
                   {s.child.present ? "Present" : "Not marked present"}
                 </small>
-                <h2>{s.child.name}</h2>
+                <h2>
+                  {s.child.name} <small>({reg(s.child.id)})</small>
+                </h2>
                 {s.child.present ? (
                   <>
                     <b>
@@ -595,13 +549,39 @@ export function Family({ token, back }: { token: string; back?: () => void }) {
                       {label(s.stop.bus)} · {s.driver}
                     </b>
                     <div>
-                      {s.stop.name} · {s.stop.time} · {s.child.status}
+                      {s.stop.name} · {s.stop.time} ·{" "}
+                      {s.child.status === "Absent" &&
+                      s.child.cancelled !== undefined
+                        ? "Ride cancelled"
+                        : s.child.status}
                     </div>
                   </>
                 ) : (
                   <span>No ride scheduled today</span>
                 )}
               </section>
+              {s.role === "parent" && s.child.present && (
+                <Cancel s={s} act={act} />
+              )}
+              {s.child.present && (
+                <>
+                  <BusCard bus={s.bus} />
+                  <section className="panel p-5 grid gap-3">
+                    <strong>{s.bus.number} stop timings</strong>
+                    <StopTable
+                      route={s.route}
+                      delay={s.metrics.delay}
+                      highlight={s.stop.id}
+                    />
+                  </section>
+                  <BusMap
+                    bus={s.bus}
+                    route={s.route}
+                    gps={s.gps}
+                    highlight={s.stop.id}
+                  />
+                </>
+              )}
               {s.child.stopTime && (
                 <b>Approved pickup preference · {s.child.stopTime}</b>
               )}
@@ -619,7 +599,6 @@ export function Family({ token, back }: { token: string; back?: () => void }) {
               ) : (
                 <Profile s={s} act={act} />
               )}
-              {s.child.present && <Tracker gps={s.gps} bus={s.stop.bus} />}
               <section className="panel p-5">
                 <strong>Today’s activity</strong>
                 {!s.child.events.length && <p>Waiting for attendance.</p>}
@@ -638,6 +617,186 @@ export function Family({ token, back }: { token: string; back?: () => void }) {
   );
 }
 
+function Savings({
+  plan,
+  baseline,
+  roster,
+}: {
+  plan: Plan;
+  baseline: Plan;
+  roster: Records;
+}) {
+  const now = summary(baseline, roster),
+    next = summary(plan, roster);
+  const seats = (p: Plan) =>
+    p.reduce((n, r, i) => n + (r.length > 2 ? roster.buses[i].seats : 0), 0);
+  const riders = roster.pupils.length;
+  return (
+    <div className="facts">
+      <div>
+        <small>Buses needed</small>
+        <b>
+          {used(plan)} of {roster.buses.filter((b) => b.active).length}
+        </b>
+        <span>Current assignment {used(baseline)}</span>
+      </div>
+      <div>
+        <small>Seat use</small>
+        <b>{((100 * riders) / (seats(plan) || 1)).toFixed(0)}%</b>
+        <span>Was {((100 * riders) / (seats(baseline) || 1)).toFixed(0)}%</span>
+      </div>
+      <div>
+        <small>Distance</small>
+        <b>{next.km.toFixed(1)} km</b>
+        <span>Was {now.km.toFixed(1)} km</span>
+      </div>
+      <div>
+        <small>CO₂ estimate</small>
+        <b>{next.co2.toFixed(1)} kg</b>
+        <span>
+          {now.co2 >= next.co2
+            ? (now.co2 - next.co2).toFixed(1) + " kg less"
+            : (next.co2 - now.co2).toFixed(1) + " kg more"}{" "}
+          than current
+        </span>
+      </div>
+    </div>
+  );
+}
+function BusRow({
+  b,
+  act,
+  chosen,
+  choose,
+}: {
+  b: BusInfo;
+  act: Act;
+  chosen: boolean;
+  choose: () => void;
+}) {
+  const fixed = ["On route", "Scheduled", "Scheduled later"].includes(b.status);
+  const [status, set] = useState<BusStatus>(
+    fixed ? (b.status as BusStatus) : "Scheduled",
+  );
+  const [time, T] = useState(b.departs);
+  const off = !b.seats || b.trip === "Completed";
+  return (
+    <tr className={chosen ? "mine" : ""} onClick={choose}>
+      <td>
+        <b>{b.number}</b>
+      </td>
+      <td>{b.driver}</td>
+      <td>{b.phone ? <a href={"tel:" + b.phone}>{b.phone}</a> : "—"}</td>
+      <td>
+        <Chip text={b.trip === "Active" ? "On route" : b.status} />
+        {b.departs && <small> · {b.departs}</small>}
+      </td>
+      <td onClick={(e) => e.stopPropagation()}>
+        <div className="flex gap-2 items-center">
+          <select
+            disabled={off}
+            value={status}
+            onChange={(e) => set(e.target.value as BusStatus)}
+          >
+            <option>Scheduled</option>
+            <option>On route</option>
+            <option>Scheduled later</option>
+          </select>
+          {status === "Scheduled later" && (
+            <input
+              type="time"
+              aria-label="Departure time"
+              disabled={off}
+              value={time}
+              onChange={(e) => T(e.target.value)}
+            />
+          )}
+          <button
+            disabled={off}
+            onClick={() =>
+              act({
+                action: "busstatus",
+                id: b.id,
+                bus_status: status,
+                departs:
+                  status === "Scheduled later" && time ? time : undefined,
+              })
+            }
+          >
+            Save
+          </button>
+        </div>
+      </td>
+      <td>
+        {b.done} / {b.stops}
+      </td>
+      <td>
+        {b.onboard} boarded · {b.riders} riding
+      </td>
+    </tr>
+  );
+}
+function Boarding({ s, bus, query }: { s: State; bus: number; query: string }) {
+  const q = query.trim().toLowerCase();
+  const rows = s.pupils
+    .map((p) => ({ p, stop: s.stops.find((o) => o.id === p.stop)! }))
+    .filter(
+      ({ p, stop }) =>
+        (bus < 0 || stop.bus === bus) &&
+        (p.name + " " + reg(p.id) + " " + p.grade).toLowerCase().includes(q),
+    );
+  const status = (p: Child) =>
+    !p.present
+      ? "Not present"
+      : p.status === "Absent" && p.cancelled !== undefined
+        ? "Ride cancelled"
+        : p.status === "Waiting"
+          ? "Waiting at stop"
+          : p.status;
+  const count = (t: string) => rows.filter(({ p }) => status(p) === t).length;
+  return (
+    <>
+      <p>
+        {rows.length} students · {count("Boarded")} boarded ·{" "}
+        {count("Waiting at stop")} waiting on route ·{" "}
+        {count("Arrived at school")} arrived ·{" "}
+        {count("Absent") + count("Ride cancelled")} absent
+      </p>
+      <div className="overflow-auto max-h-[480px]">
+        <table className="data">
+          <thead>
+            <tr>
+              <th>Student (registration no.)</th>
+              <th>Class</th>
+              <th>Bus</th>
+              <th>Stop</th>
+              <th>Pickup</th>
+              <th>Boarding status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map(({ p, stop }) => (
+              <tr key={p.id}>
+                <td>
+                  <b>{p.name}</b> <small>({reg(p.id)})</small>
+                </td>
+                <td>{p.grade}</td>
+                <td>
+                  {label(stop.bus)} · {s.fleet[stop.bus].driver}
+                </td>
+                <td>{stop.name}</td>
+                <td>{stop.time}</td>
+                <td>
+                  <Chip text={status(p)} />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
+  );
+}
 type Props = {
   data: Records;
   save: (next: Records) => string;
@@ -666,7 +825,10 @@ export function Portals({ data, save, manage, scope }: Props) {
     [invite, I] = useState(""),
     [preview, V] = useState(""),
     [loading, W] = useState(false),
-    [msg, M] = useState("");
+    [msg, M] = useState(""),
+    [fewer, F] = useState(true),
+    [busFilter, BF] = useState(-1),
+    [boardQuery, BQ] = useState("");
   const [issued, issuedTo] = useState("");
   const [result, R] = useState<{
     plan: Plan;
@@ -744,7 +906,7 @@ export function Portals({ data, save, manage, scope }: Props) {
       </section>
     );
   const state = s;
-  const people = s.pupils.filter((p) => p.present);
+  const people = s.pupils.filter((p) => p.present && p.status !== "Absent");
   const child = s.pupils.find((p) => p.id === childId) ?? s.pupils[0];
   const locked = s.trips.some((t) => t !== "Ready");
   const filtered = s.pupils.filter((p) =>
@@ -755,7 +917,11 @@ export function Portals({ data, save, manage, scope }: Props) {
     stops: s.stops,
     pupils: people.map((p) => ({ ...p, archived: false })),
   };
-  const scenario = inputs(roster);
+  const scenario = {
+    ...inputs(roster),
+    ...(fewer ? { vehicle_cost: perBus } : {}),
+  };
+  const baseline = orders(roster, scenario).map((p) => schedule(p, scenario));
   const valid = result?.version === s.version ? result : undefined;
   async function solve() {
     W(true);
@@ -772,13 +938,16 @@ export function Portals({ data, save, manage, scope }: Props) {
         const cached =
           JSON.stringify({ ...replay.scenario, ...scenario }) ===
           JSON.stringify(replay.scenario);
-        source = cached ? "Cached OR-Tools" : "Offline insertion";
+        source = cached
+          ? "Cached OR-Tools"
+          : fewer
+            ? "Offline fleet reduction"
+            : "Offline insertion";
         plan = cached
           ? replay.plan
-          : local(
-              scenario,
-              orders(roster, scenario).map((p) => schedule(p, scenario)),
-            );
+          : fewer
+            ? lean(scenario, baseline)
+            : local(scenario, baseline);
       } else {
         const res = await fetch("/api/v1/optimize", {
           method: "POST",
@@ -790,6 +959,7 @@ export function Portals({ data, save, manage, scope }: Props) {
       }
       const problem = check(plan, scenario);
       if (problem) throw Error(problem);
+      if (fewer && source === "OR-Tools") source = "OR-Tools · fewest buses";
       R({ plan, source, version: state.version });
     } catch (e) {
       M(String(e));
@@ -893,6 +1063,18 @@ export function Portals({ data, save, manage, scope }: Props) {
           <Route />
           {loading ? "Planning…" : "Optimize for present students"}
         </button>
+        <label className="flex items-center gap-2">
+          <input
+            type="checkbox"
+            checked={fewer}
+            disabled={locked}
+            onChange={(e) => {
+              F(e.target.checked);
+              R(undefined);
+            }}
+          />
+          Use fewest buses (checks capacity and stop times)
+        </label>
         <button
           onClick={async () => {
             if (
@@ -924,6 +1106,7 @@ export function Portals({ data, save, manage, scope }: Props) {
             {valid.source} · {summary(valid.plan, roster).km.toFixed(1)} km ·{" "}
             {people.length} riders
           </strong>
+          <Savings plan={valid.plan} baseline={baseline} roster={roster} />
           {valid.plan.map(
             (r, b) =>
               r.length > 2 && (
@@ -970,6 +1153,68 @@ export function Portals({ data, save, manage, scope }: Props) {
           ))}
         </details>
       )}
+      <section className="panel p-5 grid gap-3">
+        <strong>Buses · drivers and status</strong>
+        <p>
+          Set whether each bus is on route or scheduled for later. Drivers set
+          On route when they start the trip. Select a row to see its map.
+        </p>
+        <div className="overflow-auto">
+          <table className="data">
+            <thead>
+              <tr>
+                <th>Bus</th>
+                <th>Driver</th>
+                <th>Contact</th>
+                <th>Status</th>
+                <th>Change status</th>
+                <th>Stops done</th>
+                <th>Students</th>
+              </tr>
+            </thead>
+            <tbody>
+              {s.fleet.map((b) => (
+                <BusRow
+                  key={b.id + b.status + b.departs}
+                  b={b}
+                  act={act}
+                  chosen={b.id === bus}
+                  choose={() => {
+                    B(b.id);
+                    I("");
+                  }}
+                />
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+      <BusMap bus={s.fleet[bus]} route={s.routes[bus]} gps={s.gps} />
+      <section className="panel p-5 grid gap-3">
+        <strong>Students · bus and boarding status</strong>
+        <div className="flex gap-3 flex-wrap">
+          <input
+            className="max-w-xs"
+            placeholder="Find name or registration number"
+            value={boardQuery}
+            onChange={(e) => BQ(e.target.value)}
+          />
+          <select
+            className="max-w-xs"
+            aria-label="Filter bus"
+            value={busFilter}
+            onChange={(e) => BF(+e.target.value)}
+          >
+            <option value={-1}>All buses</option>
+            {s.fleet.map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.number}
+              </option>
+            ))}
+          </select>
+        </div>
+        <Boarding s={s} bus={busFilter} query={boardQuery} />
+      </section>
       <div className="grid xl:grid-cols-2 gap-4 items-start">
         <section className="panel p-5 grid gap-3">
           <strong>Attendance</strong>
@@ -1014,7 +1259,7 @@ export function Portals({ data, save, manage, scope }: Props) {
                   checked={p.present}
                   onChange={(e) => mark([p.id], e.target.checked)}
                 />
-                {p.name} · {p.grade}
+                {p.name} ({reg(p.id)}) · {p.grade}
                 <p>
                   {p.present
                     ? label(s.stops.find((x) => x.id === p.stop)!.bus)
@@ -1103,7 +1348,6 @@ export function Portals({ data, save, manage, scope }: Props) {
               </div>
             )}
           </section>
-          <Tracker gps={s.gps} bus={bus} />
         </div>
       </div>
     </fieldset>

@@ -5,7 +5,10 @@ export const initial = {
   buses: fleet.map((b, i) => ({
     ...b,
     driver: "Driver 0" + (i + 1),
+    phone: "+91 98100 0" + String(1001 + i * 111).slice(-4),
     active: true,
+    service: "2027-0" + (1 + (i % 3)) + "-" + String(10 + i * 2),
+    notes: "",
   })),
   stops: fleet.flatMap((b, bus) =>
     Array.from({ length: Math.ceil(b.riders / 6) }, (_, i) => ({
@@ -24,13 +27,17 @@ export const initial = {
   })),
 };
 export type Records = typeof initial;
+/** Synthetic registration number derived from the record id. */
+export const reg = (id: number) => "EP26-" + String(id).padStart(4, "0");
 export type Table = keyof Records;
 const key = "ecoroute.demo.v3";
 function load() {
   try {
-    return (
-      (JSON.parse(localStorage.getItem(key) || "null") as Records) || initial
-    );
+    const saved = JSON.parse(localStorage.getItem(key) || "null") as Records;
+    if (!saved) return initial;
+    // Older saves predate driver contact and maintenance fields.
+    saved.buses = saved.buses.map((b, i) => ({ ...initial.buses[i], ...b }));
+    return saved;
   } catch {
     return initial;
   }

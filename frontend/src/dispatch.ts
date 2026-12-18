@@ -1,4 +1,12 @@
-import { distance } from "./planning";
+import {
+  distance,
+  roads,
+  inputs,
+  orders,
+  schedule,
+  check,
+  clock,
+} from "./planning";
 import type { Records } from "./records";
 export type Stop = Records["stops"][number];
 export type Role = "admin" | "student" | "parent" | "driver";
@@ -10,6 +18,8 @@ export type Child = Omit<Records["pupils"][number], "archived"> & {
   stopTime?: string;
   dropTime?: string;
   footprint?: number;
+  /** Set while a parent has cancelled today's ride. */
+  cancelled?: boolean;
   request?: {
     uid: string;
     stage: string;
@@ -23,6 +33,27 @@ export type Child = Omit<Records["pupils"][number], "archived"> & {
   };
 };
 export type GPS = { lat: number; lng: number; at: number };
+export type BusStatus = "Scheduled" | "On route" | "Scheduled later";
+export type BusInfo = {
+  id: number;
+  number: string;
+  driver: string;
+  phone: string;
+  seats: number;
+  status: string;
+  departs: string;
+  trip: string;
+  delay: number;
+  stops: number;
+  done: number;
+  riders: number;
+  onboard: number;
+};
+export type RouteStop = Stop & {
+  done: boolean;
+  waiting: number;
+  boarded: number;
+};
 export type State = {
   role: Role;
   trips: string[];
@@ -50,6 +81,10 @@ export type State = {
   stop: Stop;
   driver: string;
   choices: (Stop & { available: number })[];
+  bus: BusInfo;
+  route: RouteStop[];
+  fleet: BusInfo[];
+  routes: RouteStop[][];
   key?: string;
   token?: string;
 };
@@ -78,6 +113,8 @@ export type Action = {
   grade?: string;
   lat?: number;
   lng?: number;
+  bus_status?: BusStatus;
+  departs?: string;
 };
 const api = "/api/v1/dispatch";
 class AccessExpired extends Error {}
@@ -99,7 +136,14 @@ async function send(token: string, body?: object) {
   return (await res.json()) as State;
 }
 // Offline mode is a single-tab rehearsal. No GPS collection or sharing.
-let drill: State | undefined;
+type Drill = State & {
+  phones: string[];
+  status: string[];
+  departs: string[];
+  done: number[][];
+  planned: number[][];
+};
+let drill: Drill | undefined;
 export async function start(data: Records) {
   const pupils = data.pupils.filter((p) => !p.archived),
     drivers = data.buses.map((b) => b.driver);
@@ -107,6 +151,7 @@ export async function start(data: Records) {
     return send("", {
       pupils,
       drivers,
+      phones: data.buses.map((b) => b.phone ?? ""),
       mileage: data.buses.map((b) => b.mileage),
       stops: data.stops,
       seats: data.buses.map((b) => (b.active ? b.seats : 0)),
@@ -131,7 +176,12 @@ export async function start(data: Records) {
     audit: [],
     published: false,
     gps: {},
-  } as unknown as State;
+    phones: data.buses.map((b) => b.phone ?? ""),
+    status: data.buses.map((b) => (b.active ? "Scheduled" : "Not in service")),
+    departs: Array(8).fill(""),
+    done: Array.from({ length: 8 }, () => []),
+    planned: Array.from({ length: 8 }, () => []),
+  } as unknown as Drill;
   return structuredClone(drill);
 }
 export async function dispatch(key: string, c?: Action): Promise<State> {
@@ -149,6 +199,45 @@ export async function dispatch(key: string, c?: Action): Promise<State> {
   const assigned = (p: Child) => d.stops.find((s) => s.id === p.stop)!.bus;
   const group = (bus: number) =>
     d.pupils.filter((p) => p.present && assigned(p) === bus);
+  const routed = (p: Child) => p.present && p.status !== "Absent";
+  const routeStops = (bus: number) => {
+    const used = d.published
+      ? d.planned[bus]
+      : group(bus)
+          .filter(routed)
+          .map((p) => p.stop);
+    return d.stops
+      .filter((o) => o.bus === bus && used.includes(o.id))
+      .sort((a, b) => a.time.localeCompare(b.time));
+  };
+  const info = (bus: number): BusInfo => ({
+    id: bus,
+    number: label(bus),
+    driver: d.drivers[bus],
+    phone: d.phones[bus],
+    seats: d.buses[bus].active ? d.buses[bus].seats : 0,
+    status: d.status[bus],
+    departs: d.departs[bus],
+    trip: d.trips[bus],
+    delay: d.delays[bus],
+    stops: routeStops(bus).length,
+    done: d.done[bus].length,
+    riders: group(bus).filter((p) => p.status !== "Absent").length,
+    onboard: group(bus).filter((p) => p.status === "Boarded").length,
+  });
+  const route = (bus: number): RouteStop[] =>
+    routeStops(bus).map((o) => ({
+      ...o,
+      done: d.done[bus].includes(o.id),
+      waiting: group(bus).filter(
+        (p) => p.stop === o.id && p.status === "Waiting",
+      ).length,
+      boarded: group(bus).filter(
+        (p) =>
+          p.stop === o.id &&
+          ["Boarded", "Arrived at school"].includes(p.status),
+      ).length,
+    }));
   if (
     c &&
     ["mark", "publish"].includes(c.action) &&
@@ -157,7 +246,7 @@ export async function dispatch(key: string, c?: Action): Promise<State> {
     throw Error("Trip started");
   if (
     c &&
-    ["ride", "end", "report"].includes(c.action) &&
+    ["ride", "end", "report", "stopdone"].includes(c.action) &&
     d.trips[id] !== "Active"
   )
     throw Error("Trip inactive");
@@ -172,6 +261,10 @@ export async function dispatch(key: string, c?: Action): Promise<State> {
         d.pupils
           .filter((p) => c.ids?.includes(p.id))
           .forEach((p) => {
+            if (p.present !== !!c.present) {
+              p.status = "Waiting";
+              delete p.cancelled;
+            }
             p.present = !!c.present;
             log(p, p.present ? "Present" : "Absent");
           });
@@ -182,17 +275,21 @@ export async function dispatch(key: string, c?: Action): Promise<State> {
         d.stops = c.stops!;
         d.version++;
         d.published = true;
-        d.pupils
-          .filter((p) => p.present)
-          .forEach((p) => {
-            const s = d.stops.find((v) => v.id === p.stop)!;
-            if (c.plan)
-              p.footprint =
-                (distance(c.plan[s.bus]) * 2.68) /
-                d.buses[s.bus].mileage /
-                group(s.bus).length;
-            log(p, label(s.bus) + " assigned · " + s.time);
-          });
+        c.plan?.forEach((path, bus) => {
+          d.planned[bus] = path.slice(1, -1).map(([n]) => roads.ids[n]);
+          d.done[bus] = [];
+          if (d.buses[bus].active && d.trips[bus] === "Ready")
+            d.status[bus] = path.length > 2 ? "Scheduled" : "Not needed today";
+        });
+        d.pupils.filter(routed).forEach((p) => {
+          const s = d.stops.find((v) => v.id === p.stop)!;
+          if (c.plan)
+            p.footprint =
+              (distance(c.plan[s.bus]) * 2.68) /
+              d.buses[s.bus].mileage /
+              group(s.bus).length;
+          log(p, label(s.bus) + " assigned · " + s.time);
+        });
         break;
       case "submit":
         if (child.request) throw Error("Request pending");
@@ -263,12 +360,15 @@ export async function dispatch(key: string, c?: Action): Promise<State> {
       case "begin":
         if (!d.published || !group(id).length) throw Error("Publish first");
         d.trips[id] = "Active";
+        d.status[id] = "On route";
+        d.done[id] = [];
         group(id).forEach((p) => log(p, "Trip started"));
         break;
       case "end":
         if (group(id).some((p) => ["Waiting", "Boarded"].includes(p.status)))
           throw Error("Account for every passenger first");
         d.trips[id] = "Completed";
+        d.status[id] = "Completed";
         group(id).forEach((p) => log(p, "Trip completed"));
         break;
       case "report":
@@ -279,8 +379,68 @@ export async function dispatch(key: string, c?: Action): Promise<State> {
         child.status = c.status!;
         log(child, c.status!);
         break;
+      case "cancel": {
+        const p = d.pupils.find((o) => o.id === id)!,
+          bus = assigned(p);
+        if (!p.present) throw Error("Not on today's bus roster.");
+        if (c.status === "Absent") {
+          if (p.status !== "Waiting" || d.trips[bus] === "Completed")
+            throw Error("The ride can only be cancelled before boarding.");
+          p.status = "Absent";
+          p.cancelled = true;
+          if (!d.published) d.version++;
+          log(p, "Parent cancelled today's ride · student absent");
+        } else {
+          if (p.status !== "Absent" || p.cancelled === undefined)
+            throw Error("Only a ride cancelled by a parent can be restored.");
+          if (d.trips[bus] !== "Ready")
+            throw Error("The trip has already started.");
+          delete p.cancelled;
+          const covered = d.published && d.planned[bus].includes(p.stop),
+            seated = group(bus).filter(routed).length < d.buses[bus].seats;
+          p.status = "Waiting";
+          if (!(covered && seated)) {
+            d.published = false;
+            d.version++;
+          }
+          log(p, "Parent restored today's ride");
+        }
+        d.audit.unshift({ child: p.id, text: p.events[0].text, at });
+        break;
+      }
+      case "busstatus": {
+        const bus = c.id!;
+        if (d.trips[bus] === "Completed")
+          throw Error("Trip already completed.");
+        d.status[bus] = c.bus_status!;
+        d.departs[bus] = c.departs ?? "";
+        const text =
+          label(bus) +
+          " · " +
+          c.bus_status +
+          (c.departs ? " · departs " + c.departs : "");
+        group(bus).forEach((p) => log(p, text));
+        d.audit.unshift({ text, at });
+        break;
+      }
+      case "stopdone": {
+        const stop = routeStops(id).find((o) => o.id === c.stop);
+        if (!stop) throw Error("Stop is not on this bus route.");
+        if (c.status === "Completed") {
+          if (!d.done[id].includes(stop.id)) d.done[id].push(stop.id);
+          group(id)
+            .filter((p) => p.stop === stop.id)
+            .forEach((p) => log(p, label(id) + " reached " + stop.name));
+        } else d.done[id] = d.done[id].filter((x) => x !== stop.id);
+        break;
+      }
     }
-  if (role === "admin") return structuredClone(d);
+  if (role === "admin")
+    return structuredClone({
+      ...d,
+      fleet: d.buses.map((_, i) => info(i)),
+      routes: d.buses.map((_, i) => route(i)),
+    });
   const bus = role === "driver" ? id : assigned(child);
   const passengers = group(bus);
   const capacity = d.buses[bus].seats;
@@ -313,6 +473,8 @@ export async function dispatch(key: string, c?: Action): Promise<State> {
         (p) => p.present && d.stops.find((s) => s.id === p.stop)?.bus === id,
       ),
       stops: d.stops.filter((s) => s.bus === id),
+      bus: info(id),
+      route: route(id),
     });
   const stop = d.stops.find((s) => s.id === child.stop)!;
   return structuredClone({
@@ -324,6 +486,8 @@ export async function dispatch(key: string, c?: Action): Promise<State> {
     drop: d.stops.find((o) => o.id === child.drop)!.name,
     stop,
     driver: d.drivers[stop.bus],
+    bus: info(stop.bus),
+    route: route(stop.bus),
     choices: d.stops.map((o) => ({
       ...o,
       available:
@@ -352,10 +516,28 @@ export async function openDemoRole(role: Exclude<Role, "admin">) {
     if (!offline) sessionStorage.setItem(storage, key);
     state = await dispatch(key, {
       action: "mark",
-      ids: [state.pupils[0].id],
+      ids: state.pupils.map((p) => p.id),
       present: true,
       version: state.version,
     });
+    // Publish the current stop assignment so every demo portal has a route.
+    const scenario = inputs(initial),
+      plan = orders(initial, scenario).map((p) => schedule(p, scenario));
+    if (!check(plan, scenario)) {
+      const stops = structuredClone(state.stops);
+      plan.forEach((r, bus) =>
+        r.slice(1, -1).forEach(([n, t]) => {
+          const stop = stops.find((o) => o.id === roads.ids[n]);
+          if (stop) Object.assign(stop, { bus, time: clock(t) });
+        }),
+      );
+      state = await dispatch(key, {
+        action: "publish",
+        plan,
+        stops,
+        version: state.version,
+      });
+    }
   }
   const pupil = state.pupils.find((p) => p.present) ?? state.pupils[0];
   const id =

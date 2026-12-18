@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from "react";
 import { Plus, Pencil, RotateCcw, Search, X } from "lucide-react";
-import { derive, initial, type Records, type Table } from "./records";
+import { derive, initial, reg, type Records, type Table } from "./records";
 type Props = {
   data: Records;
   save: (d: Records) => string;
@@ -39,7 +39,7 @@ export function Manage({ data, save, page, selected, pick }: Props) {
       const fields =
         table === "pupils"
           ? [
-              p.name,
+              p.name + " (" + reg(p.id) + ")",
               "Class " + p.grade,
               stopFor(p.stop).name,
               stopFor(p.stop).time,
@@ -55,10 +55,12 @@ export function Manage({ data, save, page, selected, pick }: Props) {
               ]
             : [
                 b.id,
-                b.driver,
+                b.driver + (b.phone ? " · " + b.phone : ""),
                 b.area,
                 b.riders + " / " + b.seats + " seats",
-                b.active ? "In service" : "Maintenance",
+                b.active
+                  ? "In service · next service " + (b.service || "not set")
+                  : "Maintenance",
               ];
       if (!fields.join(" ").toLowerCase().includes(query.toLowerCase().trim()))
         return null;
@@ -110,6 +112,9 @@ export function Manage({ data, save, page, selected, pick }: Props) {
       next.buses[index] = {
         ...b,
         driver: read("driver"),
+        phone: read("phone"),
+        service: read("service"),
+        notes: read("notes"),
         active: form.has("active"),
         seats: +read("seats"),
         mileage: +read("mileage"),
@@ -320,6 +325,16 @@ export function Manage({ data, save, page, selected, pick }: Props) {
                   />
                 </label>
                 <label>
+                  Driver contact
+                  <input
+                    type="tel"
+                    maxLength={20}
+                    name="phone"
+                    pattern="[0-9+ ()-]{6,20}"
+                    defaultValue={b.phone}
+                  />
+                </label>
+                <label>
                   Passenger seats
                   <input
                     required
@@ -348,7 +363,20 @@ export function Manage({ data, save, page, selected, pick }: Props) {
                     name="active"
                     defaultChecked={b.active}
                   />{" "}
-                  In service
+                  In service (untick while under maintenance)
+                </label>
+                <label>
+                  Next service date
+                  <input type="date" name="service" defaultValue={b.service} />
+                </label>
+                <label>
+                  Maintenance notes
+                  <input
+                    maxLength={80}
+                    name="notes"
+                    placeholder="e.g. brake check booked"
+                    defaultValue={b.notes}
+                  />
                 </label>
               </>
             )}

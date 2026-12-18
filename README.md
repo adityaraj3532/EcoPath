@@ -32,6 +32,16 @@ Visit http://127.0.0.1:8000/#demo and http://127.0.0.1:8000/docs. Use an approve
 3. Open **Optimize** and run **Optimize routes**. Toggle Original and Optimized, inspect times and download the optimized schedule CSV. Apply schedule updates the bus and time on each used stop after confirmation. Reset demo in Students restores starter records.
 4. Open **Simulator** to try severe congestion, remove a bus or add 70 riders to demonstrate infeasibility. The simulator cannot apply a schedule. **Analytics** compares diesel use and operating-day fuel spend. Price is shared across tabs.
 
+## Portal features
+
+- **Parent** — cancel today's ride when the student is absent (before boarding) and restore it while the bus is still at school. The seat is freed and the driver sees the student as absent.
+- **Driver** — assigned bus number and driver header, a table of the bus's stops with scheduled times where each stop is marked completed or awaiting, and a map of that bus's route only. Stop updates reach the student, parent and admin maps straight away.
+- **Student and parent** — bus number, driver name, driver contact, seats, stop timings with the student's own stop highlighted, and a live map. The bus marker uses the latest GPS fix when the bus shares one, otherwise it is estimated from the last completed stop.
+- **Admin portal** — bus table with driver, contact and status (Scheduled, On route or Scheduled later with a departure time), a student table with registration number, assigned bus and boarding status (waiting at stop, boarded, arrived, absent or ride cancelled), and **Use fewest buses**, which consolidates present students onto as few buses as capacity and pickup windows allow and compares buses, seat use, distance and CO₂ with the current assignment. Unused buses show as "Not needed today".
+- **Fleet** — register of route, total, assigned and free seats, availability and next service date per bus. Edit driver contact, service date and maintenance notes from the bus list. Contact and maintenance fields are kept in browser storage only and are not yet part of the Supabase schema.
+
+The demo portals open a session with every student present and the current assignment published, so routes and tables have data straight away. Registration numbers are synthetic and derived from the record id.
+
 ## Calculation notes
 
 The included OSRM driving table and route legs use synthetic coordinates and road data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), under ODbL. Distances and travel times are estimates for a driving profile, without bus-specific restrictions. No live GPS or traffic. Leaflet loads OSM tiles only online. Dashed connectors mark missing geometry, while distance and duration still use the matrix. Playback is illustrative. No tiles are bundled.

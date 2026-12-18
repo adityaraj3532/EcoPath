@@ -42,6 +42,9 @@ class Roster(Model):
     stops: list[Stop] = Field(max_length=200)
     seats: list[int] = Field(min_length=8, max_length=8)
     drivers: list[str] = Field(min_length=8, max_length=8)
+    phones: list[str] = Field(
+        default_factory=lambda: [""] * 8, min_length=8, max_length=8
+    )
 
 
 class Command(Model):
@@ -59,6 +62,9 @@ class Command(Model):
         "begin",
         "end",
         "report",
+        "cancel",
+        "busstatus",
+        "stopdone",
     ]
     role: Literal["student", "parent", "driver"] = "parent"
     id: int = 0
@@ -78,7 +84,11 @@ class Command(Model):
     stop: int = -1
     lat: float | None = Field(default=None, ge=-90, le=90)
     lng: float | None = Field(default=None, ge=-180, le=180)
-    status: Literal["Boarded", "Arrived at school", "Absent"] = "Boarded"
+    status: Literal[
+        "Boarded", "Arrived at school", "Absent", "Waiting", "Completed", "Awaiting"
+    ] = "Boarded"
+    bus_status: Literal["Scheduled", "On route", "Scheduled later"] = "Scheduled"
+    departs: str | None = Field(default=None, pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
 
 
 def today():
@@ -151,6 +161,55 @@ def bus_rider(p):
     return p["present"]
 
 
+def routed(p):
+    """Present and not cancelled: the pupils a new plan has to pick up."""
+    return p["present"] and p["status"] != "Absent"
+
+
+def route_stops(d, bus):
+    if d["published"]:
+        used = set(d["planned"][bus])
+    else:
+        used = {p["stop"] for p in riders(d, bus) if routed(p)}
+    stops = [s for s in d["stops"].values() if s["bus"] == bus and s["id"] in used]
+    return sorted(stops, key=lambda s: s["time"])
+
+
+def bus_info(d, bus):
+    group = riders(d, bus)
+    return dict(
+        id=bus,
+        number=f"Bus {bus + 1:02}",
+        driver=d["drivers"][bus],
+        phone=d["phones"][bus],
+        seats=d["seats"][bus],
+        status=d["status"][bus],
+        departs=d["departs"][bus],
+        trip=d["trips"][bus],
+        delay=d["delays"][bus],
+        stops=len(route_stops(d, bus)),
+        done=len(d["done"][bus]),
+        riders=sum(p["status"] != "Absent" for p in group),
+        onboard=sum(p["status"] == "Boarded" for p in group),
+    )
+
+
+def route(d, bus):
+    group = riders(d, bus)
+    return [
+        dict(
+            s,
+            done=s["id"] in d["done"][bus],
+            waiting=sum(p["stop"] == s["id"] and p["status"] == "Waiting" for p in group),
+            boarded=sum(
+                p["stop"] == s["id"] and p["status"] in ("Boarded", "Arrived at school")
+                for p in group
+            ),
+        )
+        for s in route_stops(d, bus)
+    ]
+
+
 def riders(d, bus):
     return [
         p
@@ -194,6 +253,8 @@ def view(d, role, i):
             drivers=d["drivers"],
             trips=d["trips"],
             audit=d["audit"][:100],
+            fleet=[bus_info(d, n) for n in range(8)],
+            routes=[route(d, n) for n in range(8)],
         )
     if role == "driver":
         pupils = [
@@ -211,6 +272,8 @@ def view(d, role, i):
                 if s["bus"] == i and any(p["stop"] == s["id"] for p in pupils)
             ],
             gps={i: d["gps"][i]} if i in d["gps"] else {},
+            bus=bus_info(d, i),
+            route=route(d, i),
         )
     p = d["pupils"][i]
     stop = assignment(d, p)
@@ -226,6 +289,8 @@ def view(d, role, i):
         stop=stop,
         driver=d["drivers"][bus],
         gps={bus: d["gps"][bus]} if bus_rider(p) and bus in d["gps"] else {},
+        bus=bus_info(d, bus),
+        route=route(d, bus),
     )
 
 
@@ -256,6 +321,11 @@ def start(body: Roster):
             seats=body.seats,
             mileage=body.mileage,
             drivers=body.drivers,
+            phones=body.phones,
+            status=["Scheduled" if n else "Not in service" for n in body.seats],
+            departs=[""] * 8,
+            done=[[] for _ in range(8)],
+            planned=[[] for _ in range(8)],
             gps={},
             links={},
             trips=["Ready"] * 8,
@@ -280,10 +350,10 @@ def act(cmd: Command, x_dispatch: str = Header()):
         d, role, i = resolve(x_dispatch)
         a = cmd.action
         allowed = {
-            "admin": ["invite", "mark", "publish", "review", "close"],
-            "driver": ["gps", "stop", "ride", "begin", "end", "report"],
+            "admin": ["invite", "mark", "publish", "review", "close", "busstatus"],
+            "driver": ["gps", "stop", "ride", "begin", "end", "report", "stopdone"],
             "student": ["submit"],
-            "parent": ["submit"],
+            "parent": ["submit", "cancel"],
         }
         require(a in allowed[role], "Permission denied", 403)
         people = d["pupils"]
@@ -379,7 +449,49 @@ def act(cmd: Command, x_dispatch: str = Header()):
                     at=int(time() * 1000),
                 ),
             )
-        if a in ("begin", "end", "report", "ride", "gps"):
+        if a == "cancel":
+            p = people[i]
+            require(p["present"], "Not on today's bus roster.")
+            bus = assignment(d, p)["bus"]
+            if cmd.status == "Absent":
+                require(
+                    p["status"] == "Waiting" and d["trips"][bus] != "Completed",
+                    "The ride can only be cancelled before the student boards.",
+                )
+                p["status"] = "Absent"
+                p["cancelled"] = True
+                if not d["published"]:
+                    d["version"] += 1
+                text = "Parent cancelled today's ride · student absent"
+            else:
+                require(
+                    p["status"] == "Absent" and "cancelled" in p,
+                    "Only a ride cancelled by a parent can be restored.",
+                )
+                require(d["trips"][bus] == "Ready", "The trip has already started.")
+                del p["cancelled"]
+                covered = d["published"] and p["stop"] in d["planned"][bus]
+                seated = sum(routed(q) for q in riders(d, bus)) < d["seats"][bus]
+                p["status"] = "Waiting"
+                if not (covered and seated):
+                    # Stop missing from the published plan or bus full: re-plan.
+                    d["published"] = False
+                    d["version"] += 1
+                text = "Parent restored today's ride"
+            log(p, text)
+            d["audit"].insert(0, dict(child=p["id"], text=text, at=int(time() * 1000)))
+        if a == "busstatus":
+            require(0 <= cmd.id < 8 and d["seats"][cmd.id] > 0, "Bus not in service.")
+            require(d["trips"][cmd.id] != "Completed", "Trip already completed.")
+            d["status"][cmd.id] = cmd.bus_status
+            d["departs"][cmd.id] = cmd.departs or ""
+            text = f"Bus {cmd.id + 1:02} · {cmd.bus_status}"
+            if cmd.departs:
+                text += " · departs " + cmd.departs
+            for child in riders(d, cmd.id):
+                log(child, text)
+            d["audit"].insert(0, dict(text=text, at=int(time() * 1000)))
+        if a in ("begin", "end", "report", "ride", "gps", "stopdone"):
             group = riders(d, i)
             if a == "begin":
                 require(
@@ -387,6 +499,8 @@ def act(cmd: Command, x_dispatch: str = Header()):
                     "Publish a route with passengers first.",
                 )
                 d["trips"][i] = "Active"
+                d["status"][i] = "On route"
+                d["done"][i] = []
                 for child in group:
                     log(child, "Bus trip started")
             else:
@@ -397,6 +511,7 @@ def act(cmd: Command, x_dispatch: str = Header()):
                     "Account for all students before ending the trip.",
                 )
                 d["trips"][i] = "Completed"
+                d["status"][i] = "Completed"
                 d["gps"].pop(i, None)
                 for child in group:
                     log(child, "Trip completed · GPS stopped")
@@ -412,6 +527,19 @@ def act(cmd: Command, x_dispatch: str = Header()):
                         at=int(time() * 1000),
                     ),
                 )
+        if a == "stopdone":
+            stop = next((s for s in route_stops(d, i) if s["id"] == cmd.stop), None)
+            require(stop, "Stop is not on this bus route.")
+            done = d["done"][i]
+            if cmd.status == "Completed":
+                require(cmd.stop not in done, "Stop already completed.")
+                done.append(cmd.stop)
+                for child in group:
+                    if child["stop"] == cmd.stop:
+                        log(child, f"Bus {i + 1:02} reached {stop['name']}")
+            else:
+                require(cmd.stop in done, "Stop is already awaiting.")
+                done.remove(cmd.stop)
         if a in ["mark", "publish"]:
             require(
                 cmd.version == d["version"],
@@ -427,10 +555,12 @@ def act(cmd: Command, x_dispatch: str = Header()):
                     p = people[k]
                     if p["present"] != cmd.present:
                         p["present"] = cmd.present
+                        p["status"] = "Waiting"
+                        p.pop("cancelled", None)
                         log(p, "Present" if cmd.present else "Absent")
                 d["published"] = False
             else:
-                used = {p["stop"] for p in people.values() if bus_rider(p)}
+                used = {p["stop"] for p in people.values() if routed(p)}
                 changes = verified_stops(d, cmd.plan)
                 require(
                     used and used == changes.keys(),
@@ -439,7 +569,7 @@ def act(cmd: Command, x_dispatch: str = Header()):
                 for bus in range(8):
                     require(
                         sum(
-                            bus_rider(p) and changes[p["stop"]]["bus"] == bus
+                            routed(p) and changes[p["stop"]]["bus"] == bus
                             for p in people.values()
                         )
                         <= d["seats"][bus],
@@ -448,7 +578,7 @@ def act(cmd: Command, x_dispatch: str = Header()):
                 for k in used:
                     d["stops"][k] = changes[k]
                 for p in people.values():
-                    if bus_rider(p):
+                    if routed(p):
                         s = assignment(d, p)
                         log(
                             p,
@@ -464,6 +594,11 @@ def act(cmd: Command, x_dispatch: str = Header()):
                         rider["footprint"] = round(
                             km * 2.68 / d["mileage"][bus] / len(group), 3
                         )
+                for bus, path in enumerate(cmd.plan):
+                    if d["seats"][bus] and d["trips"][bus] == "Ready":
+                        d["status"][bus] = "Scheduled" if len(path) > 2 else "Not needed today"
+                    d["done"][bus] = []
+                    d["planned"][bus] = [roads["ids"][n] for n, _ in path[1:-1]]
                 d["published"] = True
             d["version"] += 1
         if a == "gps":

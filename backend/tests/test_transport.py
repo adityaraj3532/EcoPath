@@ -54,3 +54,14 @@ def test_windows_bundle_and_replay():
                 visited.append(b)
                 assert abs(end - 60 * (scenario["times"][b - 1] - 405)) <= 1500
     assert sorted(visited) == list(range(1, 39))
+
+
+def test_fewer_buses():
+    from backend.app.planner import Scenario, optimize
+
+    replay = json.loads(Path("data/replay.json").read_text())["scenario"]
+    replay["demand"] = [n * 3 // 4 for n in replay["demand"]]
+    used = lambda plan: sum(len(r) > 2 for r in plan)
+    base = optimize(Scenario(**replay))
+    lean = optimize(Scenario(**replay, vehicle_cost=15000))
+    assert used(lean) <= used(base)
