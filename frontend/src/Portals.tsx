@@ -1,3 +1,4 @@
+import { openDemoRole } from "./dispatch";
 import { Decision, Seats } from "./Changes";
 import { validate } from "./records";
 import { useEffect, useRef, useState } from "react";
@@ -571,7 +572,7 @@ export function Family({ token, back }: { token: string; back?: () => void }) {
         )}
         <GraduationCap /> <b>EcoPath · {s?.role} portal</b>
       </header>
-      <p>Synthetic school demo · Private invitation · {s?.date}</p>
+      <p>Synthetic school demo · {s?.date}</p>
       {error && <p role="alert">{error}</p>}
       {s && (
         <fieldset disabled={busy} className="grid gap-4 mt-4">
@@ -739,6 +740,11 @@ type Props = {
   scope: string;
 };
 let offlineKey = "";
+export async function demoPortal(role: Exclude<Role, "admin">) {
+  const token = await openDemoRole(role);
+  if (offline) offlineKey = "admin";
+  return token;
+}
 export function Portals({ data, save, manage, scope }: Props) {
   const storage = "ecoroute.dispatch." + scope;
   const [key, K] = useState(() => {

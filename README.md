@@ -66,6 +66,8 @@ Open EcoRoute.code-workspace and allow the optional task only if you trust the r
 
 ## School portals and attendance dispatch
 
+Select Student, Parent, Driver or Admin to open the synthetic demo directly. Switch roles in the same tab to share attendance and requests. Opening a family or driver portal first creates a demo with the first pupil present. Direct access can replace an earlier invitation for that demo role and subject. School admin sign-in remains separate.
+
 Open the server at /#admin or select School portals on the overview. Use only synthetic school records. The dispatch service is a temporary hackathon sandbox. Each creator controls their own roster copy using a private session key in the current browser tab. It does not grant access to other schools or Supabase. Use a single FastAPI worker. A restart, an explicit End session or the date changing in India invalidates the session. Closing the admin tab can lose the admin key. End the session before leaving.
 
 1. **Admin** — Enter student details under Students. Start attendance to copy the active roster and fleet. All students start unmarked. Search by name or class, mark individuals or mark all visible. Select Optimize for present students. Check the assigned stops, buses and times, then publish. Only present pickups are required. Editing attendance invalidates publication. Starting a trip locks attendance. The daily plan is separate from permanent route assignments.

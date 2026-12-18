@@ -5,8 +5,8 @@ import {
   BusFront,
   ArrowLeft,
 } from "lucide-react";
-import { dispatch, offline, offlinePortal, type Role } from "./dispatch";
-import { Family } from "./Portals";
+import { type Role } from "./dispatch";
+import { Family, demoPortal } from "./Portals";
 import { initial, validate, type Admin, type Records } from "./records";
 import { Rides } from "./Sharing";
 import { Dashboard } from "./Dashboard";
@@ -145,7 +145,7 @@ function App() {
       />
     );
   if (token) return <Family token={token} back={reset} />;
-  if (!role || role !== "admin")
+  if (!role)
     return (
       <main className="chooser">
         <section>
@@ -153,87 +153,46 @@ function App() {
             <Leaf />
             EcoPath
           </div>
-          {!role ? (
-            <>
-              <h1>Choose your account type</h1>
-              <div className="accounts">
-                {roles.map(([id, name, Icon, tint]) => (
-                  <button
-                    key={id}
-                    style={{ "--accent": tint } as React.CSSProperties}
-                    onClick={() => choose(id)}
-                  >
-                    <span>
-                      <Icon size={33} strokeWidth={1.8} />
-                    </span>
-                    {name}
-                  </button>
-                ))}
-              </div>
-            </>
-          ) : (
-            <>
-              <h1 className="capitalize">{role} portal</h1>
-              <form
-                onSubmit={async (e) => {
-                  e.preventDefault();
-                  const code = String(new FormData(e.currentTarget).get("code"))
-                    .trim()
-                    .split("#portal/")
-                    .pop()!;
+          <h1>Choose your account type</h1>
+          <div className="accounts">
+            {roles.map(([id, name, Icon, tint]) => (
+              <button
+                key={id}
+                disabled={busy}
+                style={{ "--accent": tint } as React.CSSProperties}
+                onClick={async () => {
+                  if (id === "admin") return openDemo(true);
                   loading(true);
                   warn("");
                   try {
-                    if (offline) {
-                      visit(await offlinePortal(role));
-                      return;
-                    }
-                    if (!/^[A-Za-z0-9_-]{43}$/.test(code))
-                      throw Error("Paste your school invitation link.");
-                    const profile = await dispatch(code);
-                    if (profile.role !== role)
-                      throw Error(
-                        "This invitation is for a different account type.",
-                      );
-                    visit(code);
+                    visit(await demoPortal(id));
                   } catch (e) {
                     warn(
-                      e instanceof Error ? e.message : "Unable to open portal.",
+                      e instanceof Error ? e.message : "Unable to open demo.",
                     );
                   } finally {
                     loading(false);
                   }
                 }}
               >
-                {offline ? (
-                  <p>
-                    Offline preview with synthetic school data. Live GPS
-                    requires the connected app.
-                  </p>
-                ) : (
-                  <label>
-                    Private invitation from your school
-                    <input
-                      type="password"
-                      name="code"
-                      required
-                      autoComplete="off"
-                      placeholder="Paste invitation link"
-                    />
-                  </label>
-                )}
-                {error && <p role="alert">{error}</p>}
-                <button disabled={busy} className="primary">
-                  {offline ? "Open demo" : "Open my portal"}
-                  <ArrowRight size={18} />
-                </button>
-              </form>
-              <button className="mx-auto flex gap-2 mt-6" onClick={reset}>
-                <ArrowLeft />
-                Change account type
+                <span>
+                  <Icon size={33} strokeWidth={1.8} />
+                </span>
+                {name}
               </button>
-            </>
-          )}
+            ))}
+          </div>
+          <p className="mt-6" role="status">
+            {busy ? "Opening portal…" : "Demo · Synthetic school data"}
+          </p>
+          {error && <p role="alert">{error}</p>}
+          <button
+            className="mt-4 underline"
+            disabled={busy}
+            onClick={() => choose("admin")}
+          >
+            School admin sign-in
+          </button>
         </section>
       </main>
     );

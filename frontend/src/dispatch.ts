@@ -83,6 +83,7 @@ export type Action = {
   lng?: number;
 };
 const api = "/api/v1/dispatch";
+class AccessExpired extends Error {}
 async function send(token: string, body?: object) {
   const res = await fetch(api + (token && body ? "/action" : ""), {
     method: body ? "POST" : "GET",
@@ -93,6 +94,7 @@ async function send(token: string, body?: object) {
   });
   if (!res.ok) {
     const detail = (await res.json()).detail;
+    if (res.status === 403) throw new AccessExpired(detail);
     throw Error(
       typeof detail === "string" ? detail : "Check the submitted fields.",
     );
@@ -339,14 +341,47 @@ export async function dispatch(key: string, c?: Action): Promise<State> {
   });
 }
 
-export async function offlinePortal(role: Exclude<Role, "admin">) {
-  if (!offline) throw Error("Use a school invitation.");
-  if (!drill) {
-    const { initial } = await import("./records");
-    await start(initial);
-    await dispatch("admin", { action: "mark", ids: [1], present: true });
+export async function openDemoRole(role: Exclude<Role, "admin">) {
+  const storage = "ecoroute.dispatch.demo";
+  let key = offline ? (drill ? "admin" : "") : sessionStorage.getItem(storage);
+  let state: State | undefined;
+  if (key) {
+    try {
+      state = await dispatch(key);
+    } catch (e) {
+      if (!(e instanceof AccessExpired)) throw e;
+    }
   }
-  const pupil = drill!.pupils.find((p) => p.present) ?? drill!.pupils[0];
-  const bus = drill!.stops.find((s) => s.id === pupil.stop)!.bus;
-  return role + "/" + (role === "driver" ? bus : pupil.id);
+  if (!state) {
+    const { initial } = await import("./records");
+    state = await start(initial);
+    key = state.key!;
+    if (!offline) sessionStorage.setItem(storage, key);
+    state = await dispatch(key, {
+      action: "mark",
+      ids: [state.pupils[0].id],
+      present: true,
+      version: state.version,
+    });
+  }
+  const pupil = state.pupils.find((p) => p.present) ?? state.pupils[0];
+  const id =
+    role === "driver"
+      ? state.stops.find((o) => o.id === pupil.stop)!.bus
+      : pupil.id;
+  if (offline) return role + "/" + id;
+  const slot = storage + "." + role;
+  const cached = sessionStorage.getItem(slot);
+  if (cached?.startsWith(key + "." + id + ".")) {
+    const token = cached.split(".")[2];
+    try {
+      await dispatch(token);
+      return token;
+    } catch (e) {
+      if (!(e instanceof AccessExpired)) throw e;
+    }
+  }
+  const token = (await dispatch(key!, { action: "invite", role, id })).token!;
+  sessionStorage.setItem(slot, key + "." + id + "." + token);
+  return token;
 }

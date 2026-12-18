@@ -304,7 +304,7 @@ export function Dashboard({
                 pick(-1);
                 go(1);
               }}
-              scope={admin?.name ?? "demo"}
+              scope={admin ? "school." + admin.name : "demo"}
             />
           )}
           {page === 8 && <Rides />}
