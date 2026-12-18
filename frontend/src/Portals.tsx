@@ -619,14 +619,11 @@ function Stat({
 function rideStatus(c: Child) {
   if (!c.present) return "Not present";
   if (c.status === "Absent")
-    return c.cancelled !== undefined ? "Ride cancelled" : "Absent";
+    return c.cancelled !== undefined ? "Reported absent" : "Absent";
   return c.status === "Waiting" ? "Assigned" : c.status;
 }
-/** Child summary with the parent's daily ride confirmation. */
 function Transport({ s, act }: { s: State; act: Act }) {
   const c = s.child;
-  const [confirmed, setConfirmed] = useState(false),
-    [msg, note] = useState("");
   const cancelled = c.status === "Absent" && c.cancelled !== undefined;
   const parent = s.role === "parent";
   const open = c.present && (c.status === "Waiting" || cancelled);
@@ -650,52 +647,30 @@ function Transport({ s, act }: { s: State; act: Act }) {
         </div>
         <Chip text={rideStatus(c)} />
       </div>
-      {parent && c.present && (
+      {parent && open && s.bus.trip !== "Completed" && (
         <div className="grid gap-2">
-          <b>Daily ride confirmation</b>
-          <p>
-            {open
-              ? "Confirm whether your child needs today’s bus service. Cancelling frees the seat and tells the driver not to wait."
-              : "Your child is already on the bus or at school."}
+          <b>Today’s pickup</b>
+          <p role="status">
+            {cancelled
+              ? "Absence reported for today. Your child’s usual rides are unchanged."
+              : "Your child is on today’s pickup list. Only let us know if they’ll be absent."}
           </p>
-          <div className="confirm">
-            <button
-              className={cancelled ? "" : "on"}
-              disabled={!open || (cancelled && s.bus.trip !== "Ready")}
-              onClick={async () => {
-                if (cancelled) {
-                  if (await act({ action: "cancel", status: "Waiting" }))
-                    note("Ride restored for today.");
-                } else {
-                  setConfirmed(true);
-                  note("Ride confirmed for today.");
+          {cancelled && s.bus.trip !== "Ready" ? (
+            <p>The bus has left. Contact the college if your plans change.</p>
+          ) : (
+            <div className="confirm">
+              <button
+                onClick={() =>
+                  act({
+                    action: "cancel",
+                    status: cancelled ? "Waiting" : "Absent",
+                  })
                 }
-              }}
-            >
-              {cancelled
-                ? "Confirm ride"
-                : confirmed
-                  ? "Ride confirmed ✓"
-                  : "Confirm ride"}
-            </button>
-            <button
-              className={cancelled ? "on" : ""}
-              disabled={!open || cancelled || s.bus.trip === "Completed"}
-              onClick={async () => {
-                if (
-                  confirm("Cancel today’s bus ride for " + c.name + "?") &&
-                  (await act({ action: "cancel", status: "Absent" }))
-                )
-                  note("Ride cancelled · seat freed.");
-              }}
-            >
-              Cancel ride
-            </button>
-          </div>
-          {cancelled && s.bus.trip !== "Ready" && (
-            <p>The bus has left, so the ride can’t be restored.</p>
+              >
+                {cancelled ? "Undo absence" : "Mark absent today"}
+              </button>
+            </div>
           )}
-          {msg && <b className="text-emerald-700">{msg}</b>}
         </div>
       )}
     </section>
@@ -821,6 +796,7 @@ export function Family({
   const { state: s, error, act, busy } = useSession(token);
   const role = s?.role ?? "parent";
   const driver = role === "driver";
+  const riding = s?.child?.present && s.child.status !== "Absent";
   const links: [string, string][] = driver
     ? [
         ["Overview", "p-top"],
@@ -883,15 +859,15 @@ export function Family({
                   <Stat
                     icon={BusFront}
                     label="Assigned bus"
-                    value={s.child.present ? s.bus.number : "No ride"}
+                    value={riding ? s.bus.number : "No ride"}
                     note={
-                      s.child.present
+                      riding
                         ? s.bus.driver +
                           (s.bus.phone ? " · " + s.bus.phone : "")
                         : "Not marked present today"
                     }
                     trend={
-                      s.child.present
+                      riding
                         ? s.bus.trip === "Active"
                           ? "On route"
                           : s.bus.status
@@ -901,11 +877,13 @@ export function Family({
                   <Stat
                     icon={Clock}
                     label="Pickup time"
-                    value={s.stop.time}
+                    value={riding ? s.stop.time : "—"}
                     note={
-                      s.metrics.delay
-                        ? "Running " + s.metrics.delay + " min late"
-                        : "Published schedule"
+                      !riding
+                        ? "No pickup today"
+                        : s.metrics.delay
+                          ? "Running " + s.metrics.delay + " min late"
+                          : "Published schedule"
                     }
                   />
                   <Stat
@@ -915,10 +893,12 @@ export function Family({
                     note={s.stop.name + ", Kalyan, Maharashtra"}
                   />
                 </div>
-                {s.child.present && <BusCard bus={s.bus} />}
+                {riding && <BusCard bus={s.bus} />}
                 <section className="panel p-5 grid gap-1">
                   <strong>Today</strong>
-                  <b className="text-emerald-700">{progress(s)}</b>
+                  <b className="text-emerald-700">
+                    {riding ? progress(s) : "No ride today"}
+                  </b>
                 </section>
               </Page>
               <Page id="p-child">
@@ -942,7 +922,7 @@ export function Family({
                   role === "parent" && <Profile s={s} act={act} />
                 )}
               </Page>
-              {!s.child.present && (
+              {!riding && (
                 <>
                   <Page id="p-times">
                     <p className="panel p-5">No ride today.</p>
@@ -952,12 +932,14 @@ export function Family({
                   </Page>
                 </>
               )}
-              {s.child.present && (
+              {riding && (
                 <>
                   <Page id="p-times">
                     <section className="panel p-5 grid gap-3" id="p-times">
                       <strong>{s.bus.number} stop timings</strong>
-                      <b className="text-emerald-700">{progress(s)}</b>
+                      <b className="text-emerald-700">
+                        {riding ? progress(s) : "No ride today"}
+                      </b>
                       <StopTable
                         route={s.route}
                         delay={s.metrics.delay}
@@ -1128,7 +1110,7 @@ function Boarding({ s, bus, query }: { s: State; bus: number; query: string }) {
     !p.present
       ? "Not present"
       : p.status === "Absent" && p.cancelled !== undefined
-        ? "Ride cancelled"
+        ? "Reported absent"
         : p.status === "Waiting"
           ? "Waiting at stop"
           : p.status;
@@ -1139,7 +1121,7 @@ function Boarding({ s, bus, query }: { s: State; bus: number; query: string }) {
         {rows.length} students · {count("Boarded")} boarded ·{" "}
         {count("Waiting at stop")} waiting on route ·{" "}
         {count("Arrived at school")} arrived ·{" "}
-        {count("Absent") + count("Ride cancelled")} absent
+        {count("Absent") + count("Reported absent")} absent
       </p>
       <div className="overflow-auto max-h-[480px]">
         <table className="data">
@@ -1484,7 +1466,7 @@ export function Portals({ data, save, manage, scope, studentsOnly }: Props) {
                   </b>
                   <p>
                     {p.grade} · {stopName(p.stop)} ·{" "}
-                    {p.cancelled ? "Ride cancelled" : "Absent"}
+                    {p.cancelled ? "Reported absent" : "Absent"}
                   </p>
                 </div>
               ))}
@@ -1709,7 +1691,9 @@ export function Portals({ data, save, manage, scope, studentsOnly }: Props) {
             {absences
               .filter((p) => filtered.includes(p))
               .map((p) => {
-                const when = p.events.find((e) => e.text.includes("cancelled"));
+                const when = p.events.find((e) =>
+                  /cancelled|reported absence/.test(e.text),
+                );
                 return (
                   <div key={p.id} className="row border-t border-gray-100">
                     <span>

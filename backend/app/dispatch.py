@@ -673,7 +673,7 @@ def act(cmd: Command, x_dispatch: str = Header()):
                 )
                 p["status"] = "Absent"
                 p["cancelled"] = True
-                text = "Parent cancelled today's ride · student absent"
+                text = "Parent reported absence for today"
             else:
                 require(
                     p["status"] == "Absent" and "cancelled" in p,
@@ -682,7 +682,7 @@ def act(cmd: Command, x_dispatch: str = Header()):
                 require(d["trips"][bus] == "Ready", "The trip has already started.")
                 del p["cancelled"]
                 p["status"] = "Waiting"
-                text = "Parent restored today's ride"
+                text = "Parent withdrew today’s absence report"
             log(p, text)
             d["audit"].insert(0, dict(child=p["id"], text=text, at=int(time() * 1000)))
             d["version"] += 1

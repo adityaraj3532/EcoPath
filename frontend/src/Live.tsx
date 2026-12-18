@@ -12,7 +12,7 @@ const tones: Record<string, string> = {
   "Arrived at school": "done",
   Waiting: "later",
   "Waiting at stop": "later",
-  "Ride cancelled": "off",
+  "Reported absent": "off",
   Absent: "off",
   "Not present": "off",
   Awaiting: "plan",

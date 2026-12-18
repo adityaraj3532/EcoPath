@@ -611,7 +611,7 @@ export async function dispatch(key: string, c?: Action): Promise<State> {
             throw Error("The ride can only be cancelled before boarding.");
           p.status = "Absent";
           p.cancelled = true;
-          log(p, "Parent cancelled today's ride · student absent");
+          log(p, "Parent reported absence for today");
         } else {
           if (p.status !== "Absent" || p.cancelled === undefined)
             throw Error("Only a ride cancelled by a parent can be restored.");
@@ -619,7 +619,7 @@ export async function dispatch(key: string, c?: Action): Promise<State> {
             throw Error("The trip has already started.");
           delete p.cancelled;
           p.status = "Waiting";
-          log(p, "Parent restored today's ride");
+          log(p, "Parent withdrew today’s absence report");
         }
         d.audit.unshift({ child: p.id, text: p.events[0].text, at });
         d.version++;
