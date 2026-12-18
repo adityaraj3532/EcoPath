@@ -59,8 +59,11 @@ function useSession(key: string) {
   useEffect(() => {
     set(undefined);
     if (!key) return;
-    let alive = true;
+    let alive = true,
+      reading = false;
     async function read() {
+      if (reading) return;
+      reading = true;
       const n = generation.current;
       try {
         const fresh = await dispatch(key);
@@ -69,14 +72,16 @@ function useSession(key: string) {
           warn("");
         }
       } catch (e) {
-        if (alive) {
+        if (alive && n === generation.current) {
           warn(String(e));
           set(undefined);
         }
+      } finally {
+        reading = false;
       }
     }
     read();
-    const id = setInterval(read, 5000);
+    const id = setInterval(read, 3000);
     return () => {
       alive = false;
       clearInterval(id);
@@ -275,6 +280,7 @@ function Driver({ s, act, token }: { s: State; act: Act; token: string }) {
           try {
             await dispatch(token, {
               action: "gps",
+              accuracy: coords.accuracy,
               lat: coords.latitude,
               lng: coords.longitude,
             });
@@ -294,7 +300,7 @@ function Driver({ s, act, token }: { s: State; act: Act; token: string }) {
         { enableHighAccuracy: true, timeout: 9500, maximumAge: 0 },
       );
     refresh();
-    const interval = setInterval(refresh, 10000);
+    const interval = setInterval(refresh, 5000);
     return () => {
       active = false;
       clearInterval(interval);
@@ -395,7 +401,7 @@ function Driver({ s, act, token }: { s: State; act: Act; token: string }) {
             Fixes expire after 60 seconds.
           </p>
           <button
-            disabled={offline || !active}
+            disabled={offline || !active || simulating}
             className="action"
             onClick={() => toggle(!sharing)}
           >
@@ -403,11 +409,15 @@ function Driver({ s, act, token }: { s: State; act: Act; token: string }) {
           </button>
           <button
             disabled={!active || sharing}
-            onClick={() =>
-              simulating
-                ? stopDrive(token)
-                : startDrive(token, s.route, (t) => M(t))
-            }
+            onClick={() => {
+              if (simulating) {
+                stopDrive(token);
+                act({ action: "stop" });
+                M("Demo drive stopped.");
+              } else {
+                startDrive(token, s.route, (t) => M(t));
+              }
+            }}
           >
             {simulating
               ? "Stop demo drive"
@@ -1060,7 +1070,6 @@ export function Family({
                     </section>
                   </Page>
                   <Page id="p-map">
-                    <BusCard bus={s.bus} />
                     <div id="p-map">
                       <BusMap
                         bus={s.bus}

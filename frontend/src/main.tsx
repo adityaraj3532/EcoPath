@@ -10,7 +10,7 @@ import { type Role } from "./dispatch";
 import { Family, demoPortal } from "./Portals";
 import { initial, validate, type Admin, type Records } from "./records";
 import { Dashboard } from "./Dashboard";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import {
   ArrowRight,
@@ -24,6 +24,8 @@ import {
 import "@fontsource-variable/manrope";
 import "./style.css";
 import "./skin.css";
+import { TrackerDemo } from "./Tracker";
+import "./tracker.css";
 import { Scene } from "./Scene";
 
 async function api(path: string, token?: string) {
@@ -45,6 +47,12 @@ const roles = [
   ["driver", "Driver", BusFront, "#f9d76a"],
 ] as const;
 function App() {
+  const [track, showTracker] = useState(location.hash === "#track");
+  useEffect(() => {
+    const change = () => showTracker(location.hash === "#track");
+    window.addEventListener("hashchange", change);
+    return () => window.removeEventListener("hashchange", change);
+  }, []);
   const [role, choose] = useState<Role>();
   const [token, visit] = useState("");
   function reset() {
@@ -144,6 +152,7 @@ function App() {
       loading(false);
     }
   }
+  if (track) return <TrackerDemo />;
   if (/^#portal\/[A-Za-z0-9_-]+$/.test(location.hash))
     return <Family token={location.hash.slice(8)} />;
   if (demo || school)
@@ -205,6 +214,15 @@ function App() {
           <p className="mt-6" role="status">
             {busy ? "Opening portal…" : "Demo · Synthetic school data"}
           </p>
+          <button
+            className="demoLink"
+            onClick={() => {
+              location.hash = "track";
+            }}
+          >
+            <PlayCircle size={18} />
+            Preview bus tracking
+          </button>
           {error && <p role="alert">{error}</p>}
           <button
             className="mt-4 underline"

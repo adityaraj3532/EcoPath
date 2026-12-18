@@ -72,9 +72,11 @@ export function startDrive(
     try {
       await dispatch(token, {
         action: "gps",
+        simulated: true,
         lat: path[k][0],
         lng: path[k][1],
       });
+      if (!alive) return;
       if (k === mark.k) {
         if (mark.stop) {
           await dispatch(token, {

@@ -83,6 +83,8 @@ class Command(Model):
     grade: str = Field(default="", max_length=12)
     note: str = Field(default="", max_length=120)
     stop: int = -1
+    simulated: bool = False
+    accuracy: float | None = Field(default=None, ge=0, allow_inf_nan=False)
     lat: float | None = Field(default=None, ge=-90, le=90)
     lng: float | None = Field(default=None, ge=-180, le=180)
     status: Literal[
@@ -469,7 +471,7 @@ def view(d, role, i):
         choices=choices,
         stop=stop,
         driver=d["drivers"][bus],
-        gps={bus: d["gps"][bus]} if bus_rider(p) and bus in d["gps"] else {},
+        gps={bus: d["gps"][bus]} if routed(p) and bus in d["gps"] else {},
         bus=bus_info(d, bus),
         route=route(d, bus),
     )
@@ -785,8 +787,9 @@ def act(cmd: Command, x_dispatch: str = Header()):
                         (y - cmd.lat) * 111000
                     ) ** 2 <= 500**2:
                         child["near"] = True
-                        log(child, "Bus approaching pickup · within 500 m")
-            d["gps"][i] = dict(lat=cmd.lat, lng=cmd.lng, at=int(time() * 1000))
+                        log(child, ("Demo · " if cmd.simulated else "") + "Bus approaching pickup · within 500 m")
+            d["gps"][i] = dict(lat=cmd.lat, lng=cmd.lng, at=int(time() * 1000),
+                               simulated=cmd.simulated, accuracy=cmd.accuracy)
         if a == "stop":
             d["gps"].pop(i, None)
         if a == "ride":
