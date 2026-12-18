@@ -16,6 +16,10 @@ import {
   legs,
   load,
   local,
+  lean,
+  combine,
+  used,
+  perBus,
   orders,
   replay,
   roads,
@@ -203,18 +207,35 @@ export function Planner({
     [offline, O] = useState(-1),
     [extra, E] = useState(0),
     [bus, B] = useState(focusBus),
-    [before, A] = useState(false);
+    [before, A] = useState(false),
+    [goal, G] = useState("fleet"),
+    [radius, Rd] = useState(0);
   const [busy, W] = useState(false),
     [message, M] = useState(""),
-    [result, R] = useState<{ plan: Plan; source: string; key: string }>();
-  const s = inputs(data, traffic, limit, offline, extra);
-  const key = JSON.stringify(s);
-  const baseline = orders(data, s).map((p) => schedule(p, s));
+    [result, R] = useState<{
+      plan: Plan;
+      source: string;
+      key: string;
+      combined: boolean;
+    }>();
+  const fleet = goal === "fleet";
+  const raw = {
+    ...inputs(data, traffic, limit, offline, extra),
+    ...(fleet ? { vehicle_cost: perBus } : {}),
+  };
+  // Optional stop combining: the solver plans the merged pickups, while the
+  // baseline stays the school's current stops for an honest comparison.
+  const merge = radius ? combine(raw, radius) : undefined;
+  const key = JSON.stringify(raw) + radius;
+  const baseline = orders(data, raw).map((p) => schedule(p, raw));
   const missing = data.pupils.some(
     (p) => !p.archived && !roads.ids.includes(p.stop),
   );
-  const issue = check(baseline, s);
+  const issue = check(baseline, raw);
   const valid = result?.key === key ? result : undefined;
+  // Combining is used only when it beat the plain plan on the last solve.
+  const merged = merge?.stops && (!valid || valid.combined) ? merge : undefined;
+  const s = merged?.s ?? raw;
   const plan = valid && !before ? valid.plan : baseline;
   const base = summary(baseline, data),
     after = valid && summary(valid.plan, data);
@@ -224,11 +245,24 @@ export function Planner({
       !valid ||
       check(valid.plan, s) ||
       !confirm(
-        "Replace assigned buses and planned pickup times with this schedule?",
+        "Replace assigned buses and planned pickup times with this schedule?" +
+          (merged?.stops
+            ? " " +
+              merged.students +
+              " students will be moved to a combined stop within " +
+              radius +
+              " m."
+            : ""),
       )
     )
       return;
     const next = structuredClone(data);
+    if (merged)
+      next.pupils.forEach((p) => {
+        const n = roads.ids.indexOf(p.stop);
+        if (n > 0 && merged.into[n - 1] !== n)
+          p.stop = roads.ids[merged.into[n - 1]];
+      });
     valid.plan.forEach((r, i) =>
       r.slice(1, -1).forEach(([n, t]) => {
         const stop = next.stops.find((v) => v.id === roads.ids[n])!;
@@ -252,33 +286,59 @@ export function Planner({
       if (!people) throw Error("No students need pickup.");
       if (people > s.seats.reduce((a, n) => a + n, 0))
         throw Error("Insufficient seats for " + people + " riders.");
-      let chosen: Plan | undefined,
-        source = "OR-Tools · new solve";
-      if (location.protocol !== "file:") {
-        const response = await fetch("/api/v1/optimize", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: key,
-          signal: AbortSignal.timeout(10000),
-        }).catch(() => null);
-        if (response?.ok) chosen = await response.json();
-        else if (response?.status === 422)
-          throw Error(String((await response.json()).detail));
+      // Fewest-buses goal: one bus is worth perBus metres of driving.
+      const score = (p: Plan) =>
+        summary(p, data).km + (fleet ? (perBus / 1000) * used(p) : 0);
+      async function solve(sc: typeof raw) {
+        let plan: Plan | undefined,
+          source = "OR-Tools · new solve";
+        if (location.protocol !== "file:") {
+          const response = await fetch("/api/v1/optimize", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(sc),
+            signal: AbortSignal.timeout(10000),
+          }).catch(() => null);
+          if (response?.ok) plan = await response.json();
+          else if (response?.status === 422)
+            throw Error(String((await response.json()).detail));
+        }
+        if (!plan) {
+          const cached =
+            JSON.stringify({ ...replay.scenario, ...sc }) ===
+            JSON.stringify(replay.scenario);
+          plan = cached
+            ? replay.plan
+            : fleet
+              ? lean(sc, baseline)
+              : local(sc, baseline);
+          source = cached
+            ? "OR-Tools · cached replay"
+            : fleet
+              ? "Fleet reduction search"
+              : "Local insertion search";
+        }
+        const problem = check(plan, sc);
+        if (problem) throw Error(problem);
+        return { plan, source };
       }
-      if (!chosen) {
-        const cached =
-          JSON.stringify({ ...replay.scenario, ...s }) ===
-          JSON.stringify(replay.scenario);
-        chosen = cached ? replay.plan : local(s, baseline);
-        source = cached ? "OR-Tools · cached replay" : "Local insertion search";
-      }
-      const problem = check(chosen, s);
-      if (problem) throw Error(problem);
-      if (!issue && base.km <= summary(chosen, data).km) {
+      // Solve with and without combined stops and keep whichever is better,
+      // so combining never makes the plan worse than leaving stops alone.
+      const [plain, joined] = await Promise.all([
+        solve(raw),
+        merge?.stops ? solve(merge.s).catch(() => undefined) : undefined,
+      ]);
+      const combined = !!joined && score(joined.plan) < score(plain.plan);
+      let { plan: chosen, source } = combined ? joined! : plain;
+      if (merge?.stops)
+        source += combined
+          ? " · combined stops"
+          : " · combining did not help, stops kept";
+      if (!combined && !issue && score(baseline) <= score(chosen)) {
         chosen = baseline;
         source += " · baseline retained";
       }
-      R({ plan: chosen, source, key });
+      R({ plan: chosen, source, key, combined });
       A(false);
     } catch (e) {
       M(String(e).replace("Error: ", ""));
@@ -319,6 +379,22 @@ export function Planner({
           onChange={() => M("")}
           className="panel p-5 grid md:grid-cols-4 gap-4"
         >
+          <label>
+            Goal
+            <select value={goal} onChange={(e) => G(e.target.value)}>
+              <option value="fleet">Fewest buses and fuel</option>
+              <option value="distance">Shortest distance only</option>
+            </select>
+          </label>
+          <label>
+            Combine nearby stops
+            <select value={radius} onChange={(e) => Rd(+e.target.value)}>
+              <option value={0}>Off · keep every stop</option>
+              <option value={400}>Within 400 m walk</option>
+              <option value={600}>Within 600 m walk</option>
+              <option value={800}>Within 800 m walk</option>
+            </select>
+          </label>
           <label>
             Traffic
             <select value={traffic} onChange={(e) => T(+e.target.value)}>
@@ -413,6 +489,66 @@ export function Planner({
               Schedule CSV
             </a>
           </div>
+          {merged && merged.stops > 0 && (
+            <p className="mt-3">
+              Combined {merged.stops} stops into nearby pickups ·{" "}
+              {merged.students} students walk to a stop on average{" "}
+              {Math.round(merged.avg)} m away (at most {Math.round(merged.max)}{" "}
+              m, straight line) · {s.demand.filter(Boolean).length} stops
+              instead of {raw.demand.filter(Boolean).length}. Check walking
+              safety before applying.
+            </p>
+          )}
+          {!issue && (
+            <div className="saved">
+              <div>
+                <b>{used(baseline) - used(valid.plan)}</b>
+                <span>
+                  bus{used(baseline) - used(valid.plan) === 1 ? "" : "es"} saved
+                  · {used(valid.plan)} of {used(baseline)} needed
+                </span>
+              </div>
+              <div>
+                <b>{(base.fuel - after.fuel).toFixed(1)} L</b>
+                <span>
+                  diesel saved per morning · ₹
+                  {Math.round((base.fuel - after.fuel) * price).toLocaleString(
+                    "en-IN",
+                  )}
+                </span>
+              </div>
+              <div>
+                <b>
+                  {Math.round(
+                    (100 * people) /
+                      valid.plan.reduce(
+                        (n, r, i) => n + (r.length > 2 ? s.seats[i] : 0),
+                        0,
+                      ),
+                  )}
+                  %
+                </b>
+                <span>
+                  seats filled · was{" "}
+                  {Math.round(
+                    (100 * people) /
+                      baseline.reduce(
+                        (n, r, i) => n + (r.length > 2 ? s.seats[i] : 0),
+                        0,
+                      ),
+                  )}
+                  %
+                </span>
+              </div>
+              <div>
+                <b>{(base.co2 - after.co2).toFixed(1)} kg</b>
+                <span>
+                  CO₂ saved · {((base.co2 - after.co2) * 220).toFixed(0)} kg
+                  over 220 school days
+                </span>
+              </div>
+            </div>
+          )}
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4 pt-5">
             {[
               [
@@ -487,7 +623,7 @@ export function Planner({
                 Bus 0{i + 1} ·{" "}
                 {load(
                   r.map((a) => a[0]),
-                  s,
+                  valid && !before ? s : raw,
                 )}{" "}
                 / {s.seats[i]} · {distance(r).toFixed(1)} km
               </summary>

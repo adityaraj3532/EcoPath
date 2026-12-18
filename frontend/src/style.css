@@ -912,3 +912,26 @@ table.data button {
 #root > main.portal section > div:nth-child(2) {
   max-width: none;
 }
+.saved {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 12px;
+  margin-top: 16px;
+}
+.saved > div {
+  display: grid;
+  gap: 2px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: #0a8f63;
+  color: white;
+}
+.saved b {
+  font-size: 30px;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+}
+.saved span {
+  font-size: 13px;
+  opacity: 0.92;
+}

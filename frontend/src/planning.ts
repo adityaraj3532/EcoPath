@@ -194,3 +194,71 @@ export function lean(s: Scenario, base: Plan) {
   }
   return best;
 }
+/** Straight-line walking metres between two road-matrix nodes. */
+export function walk(a: number, b: number) {
+  const [x1, y1] = roads.points[a],
+    [x2, y2] = roads.points[b];
+  return Math.hypot((y1 - y2) * 111000, (x1 - x2) * 98000);
+}
+export type Merge = {
+  s: Scenario;
+  /** For every node (index n - 1) the node its students now board at. */
+  into: number[];
+  stops: number;
+  students: number;
+  avg: number;
+  max: number;
+};
+// Combine nearby pickups: busier stops absorb neighbours within `radius`
+// metres while the combined group still fits the smallest bus in service.
+// Fewer stops mean shorter loops and fewer boarding halts.
+export function combine(s: Scenario, radius: number): Merge {
+  const cap = Math.min(...s.seats.filter((n) => n > 0));
+  const demand = s.demand.slice();
+  const into = s.demand.map((_, i) => i + 1);
+  const hubs = new Set<number>();
+  const nodes = demand
+    .map((_, i) => i + 1)
+    .filter((n) => demand[n - 1])
+    .sort((a, b) => demand[b - 1] - demand[a - 1] || a - b);
+  for (const hub of nodes) {
+    if (into[hub - 1] !== hub) continue;
+    const near = nodes
+      .filter(
+        (j) =>
+          j !== hub &&
+          into[j - 1] === j &&
+          !hubs.has(j) &&
+          walk(hub, j) <= radius,
+      )
+      .sort((a, b) => walk(hub, a) - walk(hub, b));
+    for (const j of near)
+      if (demand[hub - 1] + demand[j - 1] <= cap) {
+        demand[hub - 1] += demand[j - 1];
+        demand[j - 1] = 0;
+        into[j - 1] = hub;
+        hubs.add(hub);
+      }
+  }
+  let students = 0,
+    total = 0,
+    max = 0,
+    stops = 0;
+  into.forEach((hub, i) => {
+    if (hub === i + 1) return;
+    const m = walk(hub, i + 1),
+      n = s.demand[i];
+    stops++;
+    students += n;
+    total += m * n;
+    max = Math.max(max, m);
+  });
+  return {
+    s: { ...s, demand },
+    into,
+    stops,
+    students,
+    avg: students ? total / students : 0,
+    max,
+  };
+}

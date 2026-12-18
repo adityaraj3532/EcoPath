@@ -5,6 +5,7 @@ import { validate } from "./records";
 import { useEffect, useRef, useState } from "react";
 import { BusMap, BusCard, StopTable, Chip, busLabel } from "./Live";
 import { reg } from "./records";
+import { startDrive, stopDrive, driving, subscribe } from "./sim";
 import {
   BusFront,
   MapPin,
@@ -14,6 +15,11 @@ import {
   Route,
   ArrowLeft,
   Copy,
+  Leaf,
+  Clock,
+  ChevronRight,
+  ShieldCheck,
+  CheckCircle2,
 } from "lucide-react";
 import {
   dispatch,
@@ -241,6 +247,9 @@ function Profile({ s, act }: { s: State; act: Act }) {
 }
 function Driver({ s, act, token }: { s: State; act: Act; token: string }) {
   const active = s.metrics.trip === "Active";
+  const [, redraw] = useState(0);
+  useEffect(() => subscribe(() => redraw((n) => n + 1)), []);
+  const simulating = driving(token);
   const [sharing, toggle] = useState(false),
     [msg, M] = useState("");
   useEffect(() => {
@@ -293,44 +302,84 @@ function Driver({ s, act, token }: { s: State; act: Act; token: string }) {
   }, [sharing, token, active]);
   return (
     <>
-      <section className="dispatchHero">
-        <small>
-          Assigned bus · {s.published ? "Route published" : "Provisional route"}
-        </small>
-        <h2>
-          {s.bus.number} · {s.bus.driver}
-        </h2>
-        <b>
-          {s.route.length} stops · {s.bus.riders} students · {s.bus.done} /{" "}
-          {s.bus.stops} stops completed
-        </b>
-      </section>
-      <BusCard bus={s.bus} />
-      <section className="panel p-5 grid gap-3">
-        <strong>Today’s stops and timings</strong>
-        <p>
-          {active
-            ? "Mark each stop completed as you leave it. Students, parents and the school map update straight away."
-            : s.metrics.trip === "Completed"
-              ? "Trip completed."
-              : "Start the trip to mark stops completed or awaiting."}
-        </p>
-        <StopTable
-          route={s.route}
-          delay={s.metrics.delay}
-          toggle={
-            active
-              ? (o) =>
+      <div className="stats" id="p-top">
+        <Stat
+          lit
+          icon={BusFront}
+          label="Assigned bus"
+          value={s.bus.number}
+          note={s.bus.driver + (s.bus.phone ? " · " + s.bus.phone : "")}
+          trend={s.bus.trip === "Active" ? "On route" : s.bus.status}
+        />
+        <Stat
+          icon={MapPin}
+          label="Today’s stops"
+          value={String(s.route.length).padStart(2, "0")}
+          note={s.published ? "Published route" : "Provisional route"}
+        />
+        <Stat
+          icon={CheckCircle2}
+          label="Completed stops"
+          value={String(s.bus.done).padStart(2, "0")}
+          note={s.bus.riders + " students · " + s.bus.onboard + " on board"}
+        />
+      </div>
+      <section className="panel p-5 grid gap-4">
+        <div className="flex justify-between gap-3 flex-wrap items-start">
+          <div>
+            <strong>Driver route schedule</strong>
+            <p>
+              {active
+                ? "Mark each stop complete as you leave it. Students, parents and the school map update straight away."
+                : s.metrics.trip === "Completed"
+                  ? "Trip completed."
+                  : "Start the trip to mark stops complete."}
+            </p>
+          </div>
+          {s.metrics.trip === "Ready" && (
+            <button
+              className="action"
+              disabled={!s.published || !s.pupils.length}
+              onClick={() => act({ action: "begin" })}
+            >
+              Start trip
+            </button>
+          )}
+          {active && <Chip text="On route" />}
+        </div>
+        <div className="stoplist" id="p-stops">
+          {s.route.map((o, i) => (
+            <div key={o.id} className={o.done ? "done" : ""}>
+              <span className="num">{i + 1}</span>
+              <div className="grow">
+                <b>{o.name}</b>
+                <span>
+                  {o.time}
+                  {s.metrics.delay > 0 &&
+                    " · +" + s.metrics.delay + " min"} · {o.boarded} boarded ·{" "}
+                  {o.waiting} waiting
+                </span>
+              </div>
+              <button
+                disabled={!active}
+                onClick={() =>
                   act({
                     action: "stopdone",
                     stop: o.id,
                     status: o.done ? "Awaiting" : "Completed",
                   })
-              : undefined
-          }
-        />
+                }
+              >
+                {o.done ? "Completed ✓" : "Mark complete"}
+              </button>
+            </div>
+          ))}
+          {!s.route.length && <p>No stops on this route yet.</p>}
+        </div>
       </section>
-      <BusMap bus={s.bus} route={s.route} gps={s.gps} />
+      <div id="p-map">
+        <BusMap bus={s.bus} route={s.route} gps={s.gps} />
+      </div>
       <section className="panel p-5 grid gap-3">
         <strong>{label(s.id)} · Bus device</strong>
         <p>
@@ -345,19 +394,22 @@ function Driver({ s, act, token }: { s: State; act: Act; token: string }) {
         >
           {sharing ? "Stop sharing" : "Share bus GPS"}
         </button>
+        <button
+          disabled={!active || sharing}
+          onClick={() =>
+            simulating
+              ? stopDrive(token)
+              : startDrive(token, s.route, (t) => M(t))
+          }
+        >
+          {simulating
+            ? "Stop demo drive"
+            : "Demo drive · simulate live GPS along this route"}
+        </button>
         <p>{msg}</p>
       </section>
       <Seats s={s} />
       <section className="panel p-5 grid gap-4">
-        {s.metrics.trip === "Ready" && (
-          <button
-            className="action"
-            disabled={!s.published || !s.pupils.length}
-            onClick={() => act({ action: "begin" })}
-          >
-            Start trip
-          </button>
-        )}
         {active && (
           <>
             <form
@@ -402,7 +454,7 @@ function Driver({ s, act, token }: { s: State; act: Act; token: string }) {
           </>
         )}
       </section>
-      <section className="panel p-5">
+      <section className="panel p-5" id="p-list">
         <strong>Passenger list · {s.pupils.length}</strong>
         {!s.published ? (
           <p>Waiting for admin to publish today’s route.</p>
@@ -470,117 +522,493 @@ function Driver({ s, act, token }: { s: State; act: Act; token: string }) {
     </>
   );
 }
-function Cancel({ s, act }: { s: State; act: Act }) {
-  const c = s.child;
-  const cancelled = c.status === "Absent" && c.cancelled !== undefined;
-  if (c.status !== "Waiting" && !cancelled) return null;
+function progress(s: State) {
+  const mine = s.route.findIndex((o) => o.id === s.stop.id);
+  if (s.bus.trip === "Completed") return "Trip completed";
+  if (s.bus.trip !== "Active")
+    return s.bus.status === "Scheduled later" && s.bus.departs
+      ? "Bus leaves school at " + s.bus.departs
+      : "Bus has not started yet · pickup at " + s.stop.time;
+  if (mine < 0) return "Your stop is not on today’s route";
+  if (s.route[mine].done) return "Bus has passed your stop";
+  const ahead = s.route.slice(0, mine).filter((o) => !o.done).length;
+  return ahead
+    ? "Bus is " + ahead + " stop" + (ahead > 1 ? "s" : "") + " away from you"
+    : "Your stop is next · get ready";
+}
+/** Detects the student's location and suggests the nearest stops and buses. */
+function FindMyBus({ s, act }: { s: State; act: Act }) {
+  const [found, setFound] = useState<{ id: number; m: number }[]>(),
+    [msg, note] = useState("");
+  function near(lat: number, lng: number) {
+    return roads.points
+      .map(([x, y], i) => ({
+        id: roads.ids[i],
+        m: Math.round(Math.hypot((y - lat) * 111000, (x - lng) * 98000)),
+      }))
+      .filter((o) => o.id >= 0 && s.choices.some((c) => c.id === o.id))
+      .sort((a, b) => a.m - b.m)
+      .slice(0, 3);
+  }
+  function detect() {
+    if (!navigator.geolocation)
+      return note("Location is not available in this browser.");
+    note("Detecting your location…");
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) => {
+        const list = near(coords.latitude, coords.longitude);
+        if (!list.length || list[0].m > 3000) {
+          setFound(undefined);
+          return note(
+            "You are outside the Noida demo area. Try “Use a demo location”.",
+          );
+        }
+        setFound(list);
+        note("Nearest stops to your location");
+      },
+      () => note("Location permission denied. Try “Use a demo location”."),
+      { timeout: 10000 },
+    );
+  }
+  function demo() {
+    const n = 1 + Math.floor(Math.random() * (roads.points.length - 1));
+    const [x, y] = roads.points[n];
+    setFound(near(y + 0.0012, x - 0.0009));
+    note("Demo location in Noida · nearest stops");
+  }
+  const pending = !!s.child.request;
   return (
     <section className="panel p-5 grid gap-3">
-      <strong>Absent today?</strong>
-      {cancelled ? (
-        <>
-          <p>
-            Today’s ride is cancelled. The driver will not wait at {s.stop.name}
-            .
-          </p>
-          <button
-            disabled={s.bus.trip !== "Ready"}
-            onClick={() => act({ action: "cancel", status: "Waiting" })}
-          >
-            Restore today’s ride
-          </button>
-          {s.bus.trip !== "Ready" && (
-            <small>The bus has left, so the ride can’t be restored.</small>
-          )}
-        </>
-      ) : (
-        <>
-          <p>
-            Cancel the ride if {c.name} is absent so the driver doesn’t wait and
-            the seat is freed.
-          </p>
-          <button
-            className="action"
-            disabled={s.bus.trip === "Completed"}
-            onClick={() => {
-              if (confirm("Cancel today’s bus ride for " + c.name + "?"))
-                act({ action: "cancel", status: "Absent" });
-            }}
-          >
-            Cancel today’s ride · student absent
-          </button>
-        </>
+      <strong className="flex items-center gap-2">
+        <MapPin size={18} />
+        Find my bus from my location
+      </strong>
+      <p>
+        We find the pickup stops closest to you and the bus that serves each.
+        Your coordinates stay on this device; only the chosen stop is sent to
+        the school for approval.
+      </p>
+      <div className="flex gap-3 flex-wrap">
+        <button className="action" onClick={detect}>
+          Detect my location
+        </button>
+        <button onClick={demo}>Use a demo location</button>
+      </div>
+      {msg && <b role="status">{msg}</b>}
+      {found && (
+        <div className="overflow-auto">
+          <table className="data">
+            <thead>
+              <tr>
+                <th>Stop</th>
+                <th>Walk</th>
+                <th>Bus</th>
+                <th>Pickup</th>
+                <th>Seats free</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              {found.map(({ id, m }) => {
+                const c = s.choices.find((o) => o.id === id)!;
+                const mine = c.id === s.child.stop;
+                return (
+                  <tr key={id} className={mine ? "mine" : ""}>
+                    <td>
+                      <b>{c.name}</b>
+                    </td>
+                    <td>
+                      {m} m · {Math.max(1, Math.round(m / 80))} min
+                    </td>
+                    <td>{label(c.bus)}</td>
+                    <td>{c.time}</td>
+                    <td>{c.available}</td>
+                    <td>
+                      {mine ? (
+                        <Chip text="Your stop" />
+                      ) : (
+                        <button
+                          disabled={pending || c.available <= 0}
+                          onClick={async () => {
+                            if (
+                              await act({
+                                action: "submit",
+                                target: "pickup",
+                                name: s.child.name,
+                                grade: s.child.grade,
+                                stop: c.id,
+                                note:
+                                  "Nearest stop to my location · " + m + " m",
+                              })
+                            )
+                              note(
+                                "Sent to admin: assign " +
+                                  label(c.bus) +
+                                  " at " +
+                                  c.name,
+                              );
+                          }}
+                        >
+                          {pending ? "Request pending" : "Assign me this bus"}
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       )}
     </section>
   );
 }
-export function Family({ token, back }: { token: string; back?: () => void }) {
-  const { state: s, error, act, busy } = useSession(token);
+function Stat({
+  icon: Icon,
+  label: name,
+  value,
+  note,
+  trend,
+  lit,
+}: {
+  icon: typeof BusFront;
+  label: string;
+  value: string;
+  note: string;
+  trend?: string;
+  lit?: boolean;
+}) {
   return (
-    <main className="dash portal mx-auto max-w-4xl p-4 md:p-8">
-      <header className="flex items-center gap-3 mb-6">
-        {back && (
-          <button onClick={back}>
-            <ArrowLeft />
+    <div className={"stat" + (lit ? " lit" : "")}>
+      <div className="top">
+        <span className="tile">
+          <Icon size={18} />
+        </span>
+        {trend && <span className="trend">{trend}</span>}
+      </div>
+      <span className="label">{name}</span>
+      <b className="value">{value}</b>
+      <span className="note">{note}</span>
+    </div>
+  );
+}
+function rideStatus(c: Child) {
+  if (!c.present) return "Not present";
+  if (c.status === "Absent")
+    return c.cancelled !== undefined ? "Ride cancelled" : "Absent";
+  return c.status === "Waiting" ? "Assigned" : c.status;
+}
+/** Child summary with the parent's daily ride confirmation. */
+function Transport({ s, act }: { s: State; act: Act }) {
+  const c = s.child;
+  const [confirmed, setConfirmed] = useState(false),
+    [msg, note] = useState("");
+  const cancelled = c.status === "Absent" && c.cancelled !== undefined;
+  const parent = s.role === "parent";
+  const open = c.present && (c.status === "Waiting" || cancelled);
+  return (
+    <section className="panel p-5 grid gap-4" id="p-child">
+      <div>
+        <strong>{parent ? "Your child’s transport" : "Your transport"}</strong>
+        <p>
+          {s.published ? "Today’s published route" : "Provisional assignment"}
+        </p>
+      </div>
+      <div className="childrow">
+        <span className="tile">
+          <Users size={18} />
+        </span>
+        <div className="grow">
+          <b>{c.name}</b>
+          <span>
+            Class {c.grade} · {label(s.stop.bus)} · {reg(c.id)}
+          </span>
+        </div>
+        <Chip text={rideStatus(c)} />
+      </div>
+      {parent && c.present && (
+        <div className="grid gap-2">
+          <b>Daily ride confirmation</b>
+          <p>
+            {open
+              ? "Confirm whether your child needs today’s bus service. Cancelling frees the seat and tells the driver not to wait."
+              : "Your child is already on the bus or at school."}
+          </p>
+          <div className="confirm">
+            <button
+              className={cancelled ? "" : "on"}
+              disabled={!open || (cancelled && s.bus.trip !== "Ready")}
+              onClick={async () => {
+                if (cancelled) {
+                  if (await act({ action: "cancel", status: "Waiting" }))
+                    note("Ride restored for today.");
+                } else {
+                  setConfirmed(true);
+                  note("Ride confirmed for today.");
+                }
+              }}
+            >
+              {cancelled
+                ? "Confirm ride"
+                : confirmed
+                  ? "Ride confirmed ✓"
+                  : "Confirm ride"}
+            </button>
+            <button
+              className={cancelled ? "on" : ""}
+              disabled={!open || cancelled || s.bus.trip === "Completed"}
+              onClick={async () => {
+                if (
+                  confirm("Cancel today’s bus ride for " + c.name + "?") &&
+                  (await act({ action: "cancel", status: "Absent" }))
+                )
+                  note("Ride cancelled · seat freed.");
+              }}
+            >
+              Cancel ride
+            </button>
+          </div>
+          {cancelled && s.bus.trip !== "Ready" && (
+            <p>The bus has left, so the ride can’t be restored.</p>
+          )}
+          {msg && <b className="text-emerald-700">{msg}</b>}
+        </div>
+      )}
+    </section>
+  );
+}
+function Shell({
+  role,
+  title,
+  back,
+  onRole,
+  links,
+  children,
+}: {
+  role: string;
+  title: string;
+  back?: () => void;
+  onRole?: (role: Role) => void;
+  links: [string, string][];
+  children: React.ReactNode;
+}) {
+  const [at, setAt] = useState(links[0]?.[1]);
+  return (
+    <div className="dash portal shell">
+      <aside className="side">
+        <div className="brandmark">
+          <span>
+            <Leaf size={20} />
+          </span>
+          <div>
+            <b>
+              Eco<em>Path</em>
+            </b>
+            <i>Smart mobility</i>
+          </div>
+        </div>
+        <div className="navlabel">Portal</div>
+        {links.map(([name, id]) => (
+          <button
+            key={id}
+            className={at === id ? "active" : ""}
+            onClick={() => {
+              setAt(id);
+              const el = document.getElementById(id);
+              if (el)
+                window.scrollTo({
+                  top: el.getBoundingClientRect().top + scrollY - 80,
+                  behavior: "smooth",
+                });
+            }}
+          >
+            {name}
+            {at === id && <ChevronRight className="chev" size={16} />}
           </button>
+        ))}
+        {back && (
+          <>
+            <div className="navlabel">Account</div>
+            <button onClick={back}>
+              <ArrowLeft size={16} />
+              Change account
+            </button>
+          </>
         )}
-        <GraduationCap /> <b>EcoPath · {s?.role} portal</b>
-        <ThemeButton />
-      </header>
-      <p>Synthetic school demo · {s?.date}</p>
+        <div className="status">
+          <b>
+            <ShieldCheck size={15} />
+            System status
+          </b>
+          Portal is connected.
+          <span>All systems operational</span>
+        </div>
+      </aside>
+      <div className="min-w-0">
+        <header className="topbar">
+          <div className="crumb">
+            <span>Greenfield School / {title}</span>
+            <b>Dashboard overview</b>
+          </div>
+          <div className="tools">
+            <span className="envpill">
+              {back ? "Demo environment" : "Private invitation"}
+            </span>
+            {onRole && (
+              <select
+                className="rolepick"
+                aria-label="Switch portal"
+                value={role}
+                onChange={(e) => onRole(e.target.value as Role)}
+              >
+                <option value="admin">Admin</option>
+                <option value="student">Student</option>
+                <option value="parent">Parent</option>
+                <option value="driver">Driver</option>
+              </select>
+            )}
+            <ThemeButton />
+            <span className="avatar">{role.charAt(0).toUpperCase()}</span>
+          </div>
+        </header>
+        <div className="content">
+          {children}
+          <footer className="footer">
+            <span>© 2026 EcoPath · Smart School Mobility</span>
+            <span>
+              <ShieldCheck size={14} />
+              Synthetic demo data
+            </span>
+          </footer>
+        </div>
+      </div>
+    </div>
+  );
+}
+export function Family({
+  token,
+  back,
+  onRole,
+}: {
+  token: string;
+  back?: () => void;
+  onRole?: (role: Role) => void;
+}) {
+  const { state: s, error, act, busy } = useSession(token);
+  const role = s?.role ?? "parent";
+  const driver = role === "driver";
+  const links: [string, string][] = driver
+    ? [
+        ["Overview", "p-top"],
+        ["Route schedule", "p-stops"],
+        ["Live map", "p-map"],
+        ["Passengers", "p-list"],
+      ]
+    : [
+        ["Overview", "p-top"],
+        [role === "parent" ? "My child" : "My transport", "p-child"],
+        ["Find my bus", "p-find"],
+        ["Stop timings", "p-times"],
+        ["Live map", "p-map"],
+        ["Activity", "p-log"],
+      ];
+  const name = role.charAt(0).toUpperCase() + role.slice(1);
+  const today = new Date().toLocaleDateString("en-IN", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+  });
+  return (
+    <Shell
+      role={role}
+      title={name + " portal"}
+      back={back}
+      onRole={onRole}
+      links={links}
+    >
+      <div className="welcome mb-5">
+        <div>
+          <span className="eyebrow">Smart school transportation</span>
+          <h2>Welcome, {name}.</h2>
+          <p>
+            {driver
+              ? "Your assigned route and daily transport details."
+              : role === "parent"
+                ? "Check your child’s school transport information."
+                : "Your bus, pickup time and live bus location."}
+          </p>
+        </div>
+        <span className="today">
+          <Clock size={14} />
+          Today’s transport overview · {today}
+        </span>
+      </div>
       {error && <p role="alert">{error}</p>}
       {s && (
-        <fieldset disabled={busy} className="grid gap-4 mt-4">
-          {s.role === "driver" ? (
+        <fieldset disabled={busy} className="grid gap-4">
+          {driver ? (
             <Driver s={s} act={act} token={token} />
           ) : (
             <>
-              <section className="dispatchHero">
-                <small>
-                  {s.child.grade} ·{" "}
-                  {s.child.present ? "Present" : "Not marked present"}
-                </small>
-                <h2>
-                  {s.child.name} <small>({reg(s.child.id)})</small>
-                </h2>
-                {s.child.present ? (
-                  <>
-                    <b>
-                      {s.published ? "Assigned" : "Provisional"} ·{" "}
-                      {label(s.stop.bus)} · {s.driver}
-                    </b>
-                    <div>
-                      {s.stop.name} · {s.stop.time} ·{" "}
-                      {s.child.status === "Absent" &&
-                      s.child.cancelled !== undefined
-                        ? "Ride cancelled"
-                        : s.child.status}
-                    </div>
-                  </>
-                ) : (
-                  <span>No ride scheduled today</span>
-                )}
-              </section>
-              {s.role === "parent" && s.child.present && (
-                <Cancel s={s} act={act} />
-              )}
+              <div className="stats" id="p-top">
+                <Stat
+                  icon={BusFront}
+                  label="Assigned bus"
+                  value={s.child.present ? s.bus.number : "No ride"}
+                  note={
+                    s.child.present
+                      ? s.bus.driver + (s.bus.phone ? " · " + s.bus.phone : "")
+                      : "Not marked present today"
+                  }
+                  trend={
+                    s.child.present
+                      ? s.bus.trip === "Active"
+                        ? "On route"
+                        : s.bus.status
+                      : undefined
+                  }
+                />
+                <Stat
+                  icon={Clock}
+                  label="Pickup time"
+                  value={s.stop.time}
+                  note={
+                    s.metrics.delay
+                      ? "Running " + s.metrics.delay + " min late"
+                      : "Published schedule"
+                  }
+                />
+                <Stat
+                  icon={MapPin}
+                  label="Pickup point"
+                  value={s.stop.name.split(" · ")[0]}
+                  note={s.stop.name + ", Noida"}
+                />
+              </div>
+              <Transport s={s} act={act} />
+              <div id="p-find">
+                <FindMyBus s={s} act={act} />
+              </div>
               {s.child.present && (
                 <>
                   <BusCard bus={s.bus} />
-                  <section className="panel p-5 grid gap-3">
+                  <section className="panel p-5 grid gap-3" id="p-times">
                     <strong>{s.bus.number} stop timings</strong>
+                    <b className="text-emerald-700">{progress(s)}</b>
                     <StopTable
                       route={s.route}
                       delay={s.metrics.delay}
                       highlight={s.stop.id}
                     />
                   </section>
-                  <BusMap
-                    bus={s.bus}
-                    route={s.route}
-                    gps={s.gps}
-                    highlight={s.stop.id}
-                  />
+                  <div id="p-map">
+                    <BusMap
+                      bus={s.bus}
+                      route={s.route}
+                      gps={s.gps}
+                      highlight={s.stop.id}
+                    />
+                  </div>
                 </>
               )}
               {s.child.stopTime && (
@@ -600,7 +1028,7 @@ export function Family({ token, back }: { token: string; back?: () => void }) {
               ) : (
                 <Profile s={s} act={act} />
               )}
-              <section className="panel p-5">
+              <section className="panel p-5" id="p-log">
                 <strong>Today’s activity</strong>
                 {!s.child.events.length && <p>Waiting for attendance.</p>}
                 {s.child.events.map((e, i) => (
@@ -614,10 +1042,9 @@ export function Family({ token, back }: { token: string; back?: () => void }) {
           )}
         </fieldset>
       )}
-    </main>
+    </Shell>
   );
 }
-
 function Savings({
   plan,
   baseline,
@@ -812,9 +1239,10 @@ export async function demoPortal(role: Exclude<Role, "admin">) {
 }
 export function Portals({ data, save, manage, scope }: Props) {
   const storage = "ecoroute.dispatch." + scope;
+  const store = scope === "demo" ? localStorage : sessionStorage;
   const [key, K] = useState(() => {
     try {
-      return offline ? offlineKey : sessionStorage.getItem(storage) || "";
+      return offline ? offlineKey : store.getItem(storage) || "";
     } catch {
       return "";
     }
@@ -840,7 +1268,7 @@ export function Portals({ data, save, manage, scope }: Props) {
     K(k);
     if (offline) offlineKey = k;
     try {
-      sessionStorage.setItem(storage, k);
+      store.setItem(storage, k);
     } catch {}
   }
   async function begin() {

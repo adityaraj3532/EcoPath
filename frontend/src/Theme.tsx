@@ -11,7 +11,8 @@ function initialTheme() {
   } catch {
     /* Storage may be disabled in standalone mode. */
   }
-  return matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  // The smart-mobility look is designed dark first; light stays one tap away.
+  return "dark";
 }
 root.dataset.theme = initialTheme();
 

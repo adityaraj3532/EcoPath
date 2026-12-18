@@ -1,0 +1,892 @@
+/*
+ * Smart-mobility skin: near-black surfaces with a lime accent (dark, the
+ * default) and a matching light variant. Loaded after style.css and
+ * theme.css; every rule is prefixed with html[data-theme] so it wins over
+ * both at equal or higher specificity without touching component logic.
+ */
+html[data-theme="dark"] {
+  --bg: #08070d;
+  --glow: #1a1530;
+  --glow2: #0d2a1f;
+  --surface: #13121a;
+  --surface2: #1a1923;
+  --edge: #262532;
+  --ink: #f4f4f7;
+  --muted: #8d8b9b;
+  --accent: #b8f34b;
+  --accent-2: #9ee02a;
+  --accent-ink: #10180a;
+  --accent-text: #c4f76a;
+  --accent-soft: #b8f34b17;
+  --mint: var(--accent-text);
+  --side: #0c0b12;
+  --input: #0f0e16;
+  --color-gray-100: var(--edge);
+  --color-gray-200: var(--edge);
+  --color-gray-400: var(--muted);
+  --color-gray-500: var(--muted);
+  --color-gray-900: var(--ink);
+  --color-emerald-50: #1b1a25;
+  --color-emerald-100: #22212e;
+  --color-emerald-700: var(--accent-text);
+  --color-amber-100: #2b2416;
+  --color-amber-900: #ffd57a;
+  --chart-label: #a9a7b6;
+  --map-base: #16151f;
+}
+html[data-theme="light"] {
+  --bg: #f4f5f0;
+  --glow: #e7f8c8;
+  --glow2: #eef0ff;
+  --surface: #ffffff;
+  --surface2: #f7f8f4;
+  --edge: #e3e6dc;
+  --ink: #15171b;
+  --muted: #6c7068;
+  --accent: #a5e635;
+  --accent-2: #8fd11c;
+  --accent-ink: #142006;
+  --accent-text: #4f7d07;
+  --accent-soft: #a5e6352b;
+  --side: #ffffff;
+  --input: #ffffff;
+  --color-emerald-700: #4f7d07;
+}
+
+/* ---------- Page canvas ---------- */
+html[data-theme] body,
+html[data-theme] .dash,
+html[data-theme] #root > main:not(.chooser) {
+  font-family: "Manrope Variable", "Inter", system-ui, sans-serif;
+  color: var(--ink);
+  background:
+    radial-gradient(ellipse 60% 45% at 0% 0%, var(--glow), transparent 70%),
+    radial-gradient(
+      ellipse 50% 40% at 100% 100%,
+      var(--glow2),
+      transparent 70%
+    ),
+    var(--bg);
+  background-attachment: fixed;
+}
+html[data-theme] .dash p,
+html[data-theme] .text-gray-500 {
+  color: var(--muted);
+}
+html[data-theme] small {
+  color: var(--accent-text);
+}
+
+/* ---------- Sidebar ---------- */
+html[data-theme] .dash nav,
+html[data-theme] .side {
+  background: var(--side);
+  border-right: 1px solid var(--edge);
+  border-radius: 0;
+  color: var(--ink);
+  gap: 4px;
+}
+html[data-theme] .dash nav:before {
+  display: none;
+}
+.brandmark {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 6px 6px 22px;
+}
+.brandmark > span:first-child {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  box-shadow: 0 0 24px var(--accent-soft);
+}
+.brandmark b {
+  display: block;
+  font-size: 19px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+}
+.brandmark b em {
+  font-style: normal;
+  color: var(--accent-text);
+}
+.brandmark i {
+  display: block;
+  font-style: normal;
+  font-size: 9.5px;
+  letter-spacing: 0.28em;
+  color: var(--muted);
+  text-transform: uppercase;
+}
+.navlabel {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  color: var(--muted);
+  padding: 14px 10px 6px;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+html[data-theme] .dash nav button,
+html[data-theme] .side button,
+html[data-theme] .side a {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 11px;
+  font-weight: 600;
+  font-size: 13.5px;
+  color: var(--muted);
+  background: transparent;
+  white-space: nowrap;
+}
+html[data-theme] .dash nav button:hover,
+html[data-theme] .side button:hover,
+html[data-theme] .side a:hover {
+  color: var(--ink);
+  background: var(--surface2);
+  transform: none;
+  text-decoration: none;
+}
+html[data-theme] .dash nav button.active,
+html[data-theme] .side .active {
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 750;
+  box-shadow: 0 6px 28px var(--accent-soft);
+}
+.dash nav button .chev,
+.side .chev {
+  margin-left: auto;
+}
+.status {
+  margin-top: auto;
+  border: 1px solid #b8f34b38;
+  background:
+    linear-gradient(160deg, var(--accent-soft), transparent 70%), var(--surface);
+  border-radius: 14px;
+  padding: 12px 14px;
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.status b {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--accent-text);
+  font-size: 12.5px;
+}
+.status span {
+  color: var(--accent-text);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.status span:before,
+.envpill:before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+@media (max-width: 1023px) {
+  .navlabel,
+  .status,
+  .brandmark i {
+    display: none;
+  }
+  .brandmark {
+    padding: 0 6px;
+  }
+  html[data-theme] .dash nav,
+  html[data-theme] .side {
+    border-right: 0;
+    border-bottom: 1px solid var(--edge);
+  }
+}
+
+/* ---------- Top bar ---------- */
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px clamp(16px, 2.4vw, 32px);
+  background: color-mix(in srgb, var(--bg) 82%, transparent);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--edge);
+}
+.topbar .crumb {
+  display: grid;
+  line-height: 1.25;
+}
+.topbar .crumb span {
+  font-size: 11px;
+  color: var(--muted);
+}
+.topbar .crumb b {
+  font-size: 15px;
+  font-weight: 750;
+}
+.topbar .tools {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.envpill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--edge);
+  background: var(--surface);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+html[data-theme] .topbar select.rolepick {
+  max-width: none;
+  padding: 7px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--edge);
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 650;
+  font-size: 12.5px;
+  width: auto;
+  margin: 0;
+  display: inline-block;
+}
+.avatar {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 800;
+  flex: none;
+}
+html[data-theme] .themeButton,
+html[data-theme] .portal button.themeButton,
+html[data-theme] .iconbtn {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: var(--surface);
+  border: 1px solid var(--edge);
+  color: var(--ink);
+  box-shadow: none;
+  display: inline-grid;
+  place-items: center;
+  margin: 0;
+}
+@media (max-width: 700px) {
+  .envpill {
+    display: none;
+  }
+}
+
+/* ---------- Content area ---------- */
+.content {
+  width: 100%;
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: clamp(18px, 3vw, 36px) clamp(14px, 2.4vw, 32px) 24px;
+}
+.welcome {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+.welcome .eyebrow {
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent-text);
+  font-weight: 600;
+}
+.welcome h1,
+.welcome h2 {
+  font-size: clamp(26px, 2.6vw, 34px);
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  margin: 6px 0 4px;
+  line-height: 1.15;
+}
+.welcome p {
+  color: var(--muted);
+  font-size: 13.5px;
+}
+.welcome .side-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.today {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 13px;
+  border-radius: 11px;
+  border: 1px solid var(--edge);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 12px;
+}
+.today svg {
+  color: var(--accent-text);
+}
+html[data-theme] .ghost,
+html[data-theme] .welcome .side-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: 11px;
+  border: 1px solid var(--edge);
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 650;
+  font-size: 12.5px;
+}
+html[data-theme] .welcome .side-actions button.lime {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+.footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 30px;
+  padding-top: 18px;
+  border-top: 1px solid var(--edge);
+  color: var(--muted);
+  font-size: 12px;
+}
+.footer span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.footer svg {
+  color: var(--accent-text);
+}
+
+/* ---------- Cards ---------- */
+html[data-theme] .panel,
+html[data-theme] .manage dialog,
+html[data-theme] .result,
+html[data-theme] .bg-white,
+html[data-theme] .bg-gray-50 {
+  background: var(--surface);
+  border: 1px solid var(--edge);
+  color: var(--ink);
+  border-radius: 16px;
+  box-shadow:
+    0 1px 0 #ffffff05 inset,
+    0 10px 30px #0000001a;
+}
+html[data-theme="light"] .panel {
+  box-shadow: 0 6px 22px #1a20100b;
+}
+html[data-theme] .panel:hover {
+  border-color: color-mix(in srgb, var(--accent) 22%, var(--edge));
+}
+html[data-theme] .dash strong {
+  font-size: 15.5px;
+  font-weight: 750;
+}
+html[data-theme] .row {
+  border-color: var(--edge);
+}
+html[data-theme] .row:hover {
+  background: var(--surface2);
+}
+.tile {
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+  background: var(--accent-soft);
+  border: 1px solid color-mix(in srgb, var(--accent) 26%, transparent);
+  color: var(--accent-text);
+  flex: none;
+}
+.trend {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11.5px;
+  font-weight: 650;
+  color: var(--accent-text);
+  white-space: nowrap;
+}
+.stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 14px;
+}
+.stat {
+  display: grid;
+  gap: 4px;
+  padding: 18px;
+  text-align: left;
+  border-radius: 16px;
+  background: var(--surface);
+  border: 1px solid var(--edge);
+  color: var(--ink);
+  animation: rise 0.5s backwards;
+}
+.stat:nth-child(2) {
+  animation-delay: 0.06s;
+}
+.stat:nth-child(3) {
+  animation-delay: 0.12s;
+}
+.stat:nth-child(4) {
+  animation-delay: 0.18s;
+}
+button.stat:hover,
+.stat.lit {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--edge));
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--accent) 22%, transparent),
+    0 14px 34px #0000002a;
+}
+.stat .top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  margin-bottom: 12px;
+}
+.stat .label {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.stat .value {
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+}
+.stat .note {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+html[data-theme] .metrics button {
+  background: var(--surface);
+  border-color: var(--edge);
+}
+html[data-theme] .metrics button:after {
+  display: none;
+}
+
+/* ---------- Buttons and inputs ---------- */
+html[data-theme] .action,
+html[data-theme] .primary {
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 750;
+  border: 1px solid var(--accent);
+  border-radius: 11px;
+  box-shadow: 0 6px 22px var(--accent-soft);
+}
+html[data-theme] .action:hover,
+html[data-theme] .primary:hover {
+  background: var(--accent-2);
+}
+html[data-theme] .secondary {
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--edge);
+}
+html[data-theme] .portal a,
+html[data-theme] .portal button:not(.action):not(.chip),
+html[data-theme] .dash a,
+html[data-theme] .text-emerald-700 {
+  color: var(--accent-text);
+}
+html[data-theme]
+  :is(.dash, .portal)
+  :is(
+    input:not([type="checkbox"], [type="range"], [type="radio"]),
+    select,
+    textarea
+  ) {
+  background: var(--input);
+  color: var(--ink);
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+}
+html[data-theme] :is(.dash, .portal) option {
+  background: var(--surface);
+  color: var(--ink);
+}
+html[data-theme] .dash input,
+html[data-theme] .portal input {
+  accent-color: var(--accent-2);
+}
+html[data-theme] input[type="range"] {
+  accent-color: var(--accent-2);
+}
+html[data-theme] :is(input, select, textarea):focus {
+  outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent);
+  outline-offset: 1px;
+}
+html[data-theme] button:focus-visible {
+  outline: 2px solid var(--accent);
+}
+html[data-theme] progress {
+  accent-color: var(--accent-2);
+}
+
+/* ---------- Existing blocks recoloured ---------- */
+html[data-theme] .dispatchHero,
+html[data-theme] .banner {
+  background:
+    radial-gradient(ellipse at 100% 0%, var(--accent-soft), transparent 60%),
+    var(--surface);
+  border: 1px solid var(--edge);
+  color: var(--ink);
+}
+html[data-theme] .dispatchHero small {
+  color: var(--accent-text);
+}
+html[data-theme] .result {
+  background:
+    linear-gradient(140deg, var(--accent-soft), transparent 55%), var(--surface);
+}
+html[data-theme] .result .grid > div,
+html[data-theme] .facts > div {
+  background: var(--surface2);
+  border: 1px solid var(--edge);
+  color: var(--ink);
+}
+html[data-theme] .result .grid > div p {
+  color: var(--accent-text);
+}
+html[data-theme] .saved > div {
+  background: linear-gradient(150deg, var(--accent), var(--accent-2));
+  color: var(--accent-ink);
+}
+html[data-theme] .facts small {
+  color: var(--muted);
+}
+html[data-theme] .record {
+  border-color: var(--edge);
+}
+html[data-theme] .record:hover {
+  background: var(--surface2);
+}
+html[data-theme] .manage .bg-emerald-50\/60 {
+  background: var(--surface2);
+}
+html[data-theme] .fleetrows button:hover,
+html[data-theme] .fleetrows button[data-lit="true"],
+html[data-theme] .fleetrows button[aria-pressed="true"] {
+  background: var(--surface2);
+}
+html[data-theme] .fleetrows .bg-gray-100 {
+  background: var(--surface2);
+}
+html[data-theme] .maptitle:before {
+  background: var(--accent);
+}
+html[data-theme] .signal {
+  background: repeating-radial-gradient(
+    circle at 50% 40%,
+    var(--surface2) 0 20px,
+    var(--edge) 21px 22px
+  );
+}
+html[data-theme] .bg-amber-100 {
+  background: var(--color-amber-100);
+}
+
+/* Tables */
+html[data-theme] table.data th {
+  color: var(--muted);
+  border-color: var(--edge);
+  font-weight: 600;
+}
+html[data-theme] table.data td {
+  border-color: color-mix(in srgb, var(--edge) 70%, transparent);
+}
+html[data-theme] table.data tbody tr:hover td {
+  background: var(--surface2);
+}
+html[data-theme] table.data tr.mine td {
+  background: var(--accent-soft);
+}
+
+/* Status chips */
+html[data-theme] .chip {
+  border: 1px solid transparent;
+}
+html[data-theme] .chip.go {
+  background: var(--accent-soft);
+  color: var(--accent-text) !important;
+  border-color: color-mix(in srgb, var(--accent) 30%, transparent);
+}
+html[data-theme] .chip.done {
+  background: var(--accent);
+  color: var(--accent-ink) !important;
+}
+html[data-theme] .chip.later {
+  background: #f5a5241c;
+  color: #f2b84b !important;
+  border-color: #f5a52440;
+}
+html[data-theme="light"] .chip.later {
+  color: #a0600a !important;
+}
+html[data-theme] .chip.plan {
+  background: #7c8cff1a;
+  color: #9eabff !important;
+  border-color: #7c8cff3d;
+}
+html[data-theme="light"] .chip.plan {
+  color: #3b4bc4 !important;
+}
+html[data-theme] .chip.off {
+  background: var(--surface2);
+  color: var(--muted) !important;
+  border-color: var(--edge);
+}
+
+/* Maps */
+html[data-theme="dark"] .leaflet-container {
+  background: var(--map-base);
+}
+html[data-theme="dark"] .leaflet-tile-pane {
+  filter: invert(1) hue-rotate(200deg) brightness(0.72) saturate(0.45);
+}
+html[data-theme] .leaflet-tooltip {
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--edge);
+}
+html[data-theme] .leaflet-control-zoom a {
+  background: var(--surface);
+  color: var(--ink);
+}
+
+/* ---------- Portal layout (student, parent, driver) ---------- */
+.shell {
+  min-height: 100dvh;
+}
+@media (min-width: 1024px) {
+  .shell {
+    display: grid;
+    grid-template-columns: 236px minmax(0, 1fr);
+  }
+  .shell > .side {
+    position: sticky;
+    top: 0;
+    height: 100dvh;
+  }
+}
+.side {
+  display: flex;
+  flex-direction: column;
+  padding: 18px 14px;
+  overflow: auto;
+}
+@media (max-width: 1023px) {
+  .side {
+    flex-direction: row;
+    align-items: center;
+    padding: 10px 12px;
+    position: sticky;
+    top: 0;
+    z-index: 1001;
+  }
+}
+.childrow {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  border: 1px solid var(--edge);
+  background: var(--surface2);
+}
+.childrow .grow {
+  flex: 1;
+  min-width: 0;
+}
+.childrow b {
+  display: block;
+  font-size: 15px;
+}
+.childrow span {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.confirm {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+html[data-theme] .confirm button {
+  padding: 10px 18px;
+  border-radius: 11px;
+  font-weight: 750;
+  border: 1px solid var(--edge);
+  background: transparent;
+  color: var(--ink) !important;
+}
+html[data-theme] .confirm button.on {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink) !important;
+}
+.stoplist {
+  display: grid;
+  gap: 10px;
+}
+.stoplist > div {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 14px;
+  border-radius: 13px;
+  border: 1px solid var(--edge);
+  background: var(--surface2);
+}
+.stoplist > div.done {
+  border-color: color-mix(in srgb, var(--accent) 35%, var(--edge));
+}
+.stoplist .num {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 1px solid var(--edge);
+  background: var(--surface);
+  color: var(--accent-text);
+  font-weight: 750;
+  font-size: 13px;
+  flex: none;
+}
+.stoplist .done .num {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-color: var(--accent);
+}
+.stoplist .grow {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+}
+.stoplist .grow span {
+  font-size: 12px;
+  color: var(--muted);
+}
+html[data-theme] .stoplist button {
+  padding: 7px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--edge);
+  background: var(--surface);
+  color: var(--ink) !important;
+  font-size: 12px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+html[data-theme] .stoplist .done button {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink) !important;
+}
+html[data-theme] .portal.content {
+  padding-top: clamp(18px, 3vw, 32px);
+}
+html[data-theme] .portal .panel {
+  overflow-wrap: anywhere;
+}
+/* Light theme: lime text needs more contrast on white. */
+html[data-theme="light"] .dash nav button.active,
+html[data-theme="light"] .side .active {
+  box-shadow: none;
+}
+
+/* ---------- Role chooser and sign-in ---------- */
+html[data-theme="dark"] #root > main.chooser {
+  background:
+    radial-gradient(ellipse at 50% -20%, var(--glow), transparent 65%),
+    var(--bg);
+  color: var(--ink);
+}
+html[data-theme] .accounts button {
+  background: var(--surface);
+  border: 1px solid var(--edge);
+  color: var(--ink);
+}
+html[data-theme] .accounts button:is(:hover, :focus-visible) {
+  border-color: var(--accent);
+  background: var(--surface2);
+}
+html[data-theme] .accounts span {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+html[data-theme] .brand svg {
+  color: var(--accent);
+}
+html[data-theme] #root > main form {
+  background: var(--surface);
+  border: 1px solid var(--edge);
+  color: var(--ink);
+}
+html[data-theme] .field {
+  background: var(--input);
+  border-color: var(--edge);
+  color: var(--muted);
+}
+
+/* Portal sidebar: beat the generic portal link colour. */
+html[data-theme] .portal.shell {
+  font-size: 14px;
+}
+html[data-theme] .portal.shell .side button:not(.action):not(.chip) {
+  color: var(--muted);
+  font-weight: 600;
+}
+html[data-theme] .portal.shell .side button:not(.action):not(.chip):hover {
+  color: var(--ink);
+  transform: none;
+}
+html[data-theme] .portal.shell .side button.active:not(.action):not(.chip) {
+  color: var(--accent-ink);
+  font-weight: 750;
+}
+html[data-theme] .footer a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}

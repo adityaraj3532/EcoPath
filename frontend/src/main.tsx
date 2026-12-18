@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import "@fontsource-variable/manrope";
 import "./style.css";
+import "./skin.css";
 import { Scene } from "./Scene";
 
 async function api(path: string, token?: string) {
@@ -60,6 +61,27 @@ function App() {
   const [show, toggle] = useState(false);
   const [error, warn] = useState("");
   const [busy, loading] = useState(false);
+  // Demo role switcher in the top bar: jump between the four portals.
+  async function switchRole(next: Role) {
+    warn("");
+    if (next === "admin") {
+      visit("");
+      openDemo(true);
+      return;
+    }
+    loading(true);
+    try {
+      const portal = await demoPortal(next);
+      openDemo(false);
+      visit(portal);
+    } catch (e) {
+      warn(e instanceof Error ? e.message : "Unable to open demo.");
+      openDemo(false);
+      visit("");
+    } finally {
+      loading(false);
+    }
+  }
   async function enter(form?: FormData) {
     loading(true);
     warn("");
@@ -128,6 +150,7 @@ function App() {
     return (
       <Dashboard
         admin={school}
+        onRole={school ? undefined : switchRole}
         exit={() => {
           if (location.protocol !== "file:")
             history.replaceState(null, "", location.pathname);
@@ -137,7 +160,10 @@ function App() {
         }}
       />
     );
-  if (token) return <Family token={token} back={reset} />;
+  if (token)
+    return (
+      <Family key={token} token={token} back={reset} onRole={switchRole} />
+    );
   if (!role)
     return (
       <main className="chooser">
