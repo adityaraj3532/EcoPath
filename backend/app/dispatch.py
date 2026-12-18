@@ -1,4 +1,4 @@
-"""Short-lived, invitation-only transport drills. No anonymous roster lookup."""
+"""School dispatch with transactional state and separate synthetic demo access."""
 
 from datetime import datetime, timezone, timedelta
 from math import ceil
@@ -7,12 +7,14 @@ from threading import RLock
 from secrets import token_urlsafe
 from typing import Literal
 from time import time
-from fastapi import APIRouter, Header, HTTPException, Response
+from .auth import authorized_school
+from .store import database, digest, school_mode, school_owner
+from fastapi import Depends, APIRouter, Header, HTTPException, Response
 from pydantic import BaseModel, Field, ConfigDict
 
 router = APIRouter(prefix="/api/v1/dispatch")
 lock = RLock()
-sessions = {}
+
 IST = timezone(timedelta(hours=5, minutes=30))
 
 
@@ -146,36 +148,23 @@ def advance(d):
 
 
 def nightly_tick():
-    with lock:
-        prune()
-        for d in sessions.values():
-            advance(d)
+    with lock, database() as db:
+        db.prune()
+        due = db.execute("SELECT owner FROM dispatch WHERE service_day < ?", service_day()).fetchall()
+    for (owner,) in due:
+        with lock, database() as db:
+            try:
+                d = db.load(owner)
+            except HTTPException:
+                continue
+            if d["date"] < service_day():
+                advance(d)
+                db.save(owner, d)
 
 
 def require(test, message="Invalid dispatch operation", code=409):
     if not test:
         raise HTTPException(code, message)
-
-
-def prune():
-    for token, state in list(sessions.items()):
-        if time() - state["seen"] > 36 * 3600:
-            del sessions[token]
-
-
-def resolve(key):
-    prune()
-    for owner, d in sessions.items():
-        if owner == key or key in d["links"]:
-            d["seen"] = time()
-            advance(d)
-        if owner == key:
-            return d, "admin", 0
-        if key in d["links"]:
-            return d, *d["links"][key]
-    raise HTTPException(
-        403, "Link expired or revoked. Ask the administrator for a new link."
-    )
 
 
 def verified_stops(d, plan):
@@ -494,7 +483,7 @@ def view(d, role, i):
     d["gps"] = {k: v for k, v in d["gps"].items() if time() * 1000 - v["at"] < 60000}
     base = dict(
         nextDate=tomorrow(), cutoffClosed=now_ist().hour >= 22,
-        date=d["date"], role=role, id=i, version=d["version"], published=d["published"]
+        schoolMode=school_mode(), date=d["date"], role=role, id=i, version=d["version"], published=d["published"]
     )
     if role == "admin":
         return dict(
@@ -551,10 +540,16 @@ def view(d, role, i):
 
 
 @router.post("")
-def start(body: Roster):
-    with lock:
-        prune()
-        require(len(sessions) < 100, "Demo capacity reached", 429)
+def start(body: Roster, school: dict | None = Depends(authorized_school)):
+    if school:
+        require(school["role"] == "admin", "Admin sign-in required", 403)
+        require(body.pupils, "A roster is required")
+        school = school["school_id"]
+    with lock, database() as db:
+        db.prune()
+        if not school:
+            count = db.execute("SELECT count(*) FROM dispatch WHERE school_id IS NULL").fetchone()[0]
+            require(count < 100, "Demo capacity reached", 429)
         stops = {s.id: s.model_dump() for s in body.stops}
         pupils = {
             # Everyone rides unless a parent reports an absence.
@@ -571,8 +566,9 @@ def start(body: Roster):
         for p in pupils.values():
             p["drop"] = p["stop"]
         key = token_urlsafe(32)
-        sessions[key] = dict(
-            date=service_day(), seen=time(),
+        owner = school_owner(school) if school else digest(key)
+        d = dict(
+            date=service_day(),
             pupils=pupils,
             stops=stops,
             seats=body.seats, reserve=body.reserve,
@@ -584,7 +580,6 @@ def start(body: Roster):
             done=[[] for _ in range(10)],
             planned=[[] for _ in range(10)],
             gps={},
-            links={},
             trips=["Ready"] * 10,
             delays=[0] * 10,
             audit=[],
@@ -594,21 +589,41 @@ def start(body: Roster):
             usual={k: s["time"] for k, s in stops.items()},
             notices=[None] * 10,
         )
-        replan(sessions[key], "daily plan")
-        return dict(view(sessions[key], "admin", 0), key=key)
+        replan(d, "daily plan")
+        db.save(owner, d, school, create=True)
+        return dict(view(d, "admin", 0), key="school" if school else key)
 
 
 @router.get("")
-def read(response: Response, x_dispatch: str = Header()):
-    response.headers["Cache-Control"] = "no-store"
-    with lock:
-        return view(*resolve(x_dispatch))
+def read(response: Response, x_dispatch: str = Header(), school: dict | None = Depends(authorized_school)):
+    with lock, database() as db:
+        owner, role, i = db.resolve(x_dispatch, school)
+        d = db.load(owner)
+        if role in ("student", "parent"):
+            require(i in d["pupils"], "Student not in the active roster", 403)
+        if role == "driver":
+            require(0 <= i < len(d["seats"]) and d["seats"][i], "No active bus", 403)
+        changed = d["date"] < service_day()
+        advance(d)
+        gps_count = len(d["gps"])
+        result = view(d, role, i)
+        if changed or len(d["gps"]) != gps_count:
+            db.save(owner, d)
+        return result
 
 
 @router.post("/action")
-def act(cmd: Command, x_dispatch: str = Header()):
-    with lock:
-        d, role, i = resolve(x_dispatch)
+def act(cmd: Command, x_dispatch: str = Header(), school: dict | None = Depends(authorized_school)):
+    with lock, database() as db:
+        owner, role, i = db.resolve(x_dispatch, school)
+        d = db.load(owner)
+        if role in ("student", "parent"):
+            require(i in d["pupils"], "Student not in the active roster", 403)
+        if role == "driver":
+            require(0 <= i < len(d["seats"]) and d["seats"][i], "No active bus", 403)
+        advance(d)
+        if school_mode() and cmd.simulated:
+            raise HTTPException(403, "Simulation disabled during school dispatch")
         a = cmd.action
         allowed = {
             "admin": ["invite", "mark", "publish", "adopt", "review", "close", "busstatus"],
@@ -619,20 +634,18 @@ def act(cmd: Command, x_dispatch: str = Header()):
         require(a in allowed[role], "Permission denied", 403)
         people = d["pupils"]
         if a == "close":
-            del sessions[x_dispatch]
+            db.execute("DELETE FROM dispatch WHERE owner=?", owner)
             return {}
         if a == "invite":
+            require(not school_mode(), "Provision a verified school account", 403)
             require(
                 0 <= cmd.id < 10 and d["seats"][cmd.id] > 0
                 if cmd.role == "driver"
                 else cmd.id in people
             )
-            pair = (cmd.role, cmd.id)
-            for k, v in list(d["links"].items()):
-                if v == pair:
-                    del d["links"][k]
             token = token_urlsafe(32)
-            d["links"][token] = pair
+            db.link(owner, token, cmd.role, cmd.id)
+            db.save(owner, d)
             return {"token": token}
         if a in ("submit", "review"):
             p = people.get(cmd.id if role == "admin" else i)
@@ -863,4 +876,6 @@ def act(cmd: Command, x_dispatch: str = Header()):
             )
             p["status"] = cmd.status
             log(p, cmd.status + f" · Bus {i+1:02}")
-        return view(d, role, i)
+        result = view(d, role, i)
+        db.save(owner, d)
+        return result

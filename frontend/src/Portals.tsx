@@ -1,3 +1,4 @@
+import { planningHeaders } from "./dispatch";
 import { ThemeButton } from "./Theme";
 import { openDemoRole } from "./dispatch";
 import { Decision, Seats } from "./Changes";
@@ -436,7 +437,7 @@ function Driver({ s, act, token }: { s: State; act: Act; token: string }) {
           >
             {sharing ? "Stop sharing" : "Share bus GPS"}
           </button>
-          <button
+          {!s.schoolMode && <button
             disabled={!active || sharing}
             onClick={() => {
               if (simulating) {
@@ -451,7 +452,7 @@ function Driver({ s, act, token }: { s: State; act: Act; token: string }) {
             {simulating
               ? "Stop demo drive"
               : "Demo drive · simulate live GPS along this route"}
-          </button>
+          </button>}
           <p>{msg}</p>
         </section>
       </Page>
@@ -763,7 +764,7 @@ function Shell({
           </div>
           <div className="tools">
             <span className="envpill">
-              {back ? "Demo environment" : "Private invitation"}
+              {onRole ? "Demo environment" : "Private portal"}
             </span>
             {onRole && (
               <select
@@ -788,7 +789,7 @@ function Shell({
             <span>© 2026 EcoPath · Smart School Mobility</span>
             <span>
               <ShieldCheck size={14} />
-              Synthetic demo data
+              Private transport portal
             </span>
           </footer>
         </div>
@@ -1257,6 +1258,7 @@ export function Portals({ data, save, manage, scope, studentsOnly }: Props) {
   async function begin() {
     W(true);
     try {
+      if (!data.pupils.some(p=>!p.archived)) throw Error("Add at least one student before starting.");
       const state = await start(data);
       keep(state.key!);
       select(state.pupils[0]?.id ?? 0);
@@ -1314,9 +1316,9 @@ export function Portals({ data, save, manage, scope, studentsOnly }: Props) {
             </div>
           ))}
         </div>
-        <p>Start attendance to open or invite each portal.</p>
+        <p>Start attendance to make this roster available to the portals.</p>
         <p>
-          Use synthetic details only. Add students before starting. Today’s
+          {scope === "demo" ? "Use synthetic details only." : "Save the school roster before starting."} Add students before starting. Today’s
           roster is a separate copy. Everyone rides by default; parents report
           absences in their portal and the routes re-plan automatically.
         </p>
@@ -1384,7 +1386,7 @@ export function Portals({ data, save, manage, scope, studentsOnly }: Props) {
       } else {
         const res = await fetch("/api/v1/optimize", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: await planningHeaders(),
           body: JSON.stringify(scenario),
         });
         if (!res.ok) throw Error((await res.json()).detail);
@@ -1534,7 +1536,7 @@ export function Portals({ data, save, manage, scope, studentsOnly }: Props) {
       <section className="dispatchHero">
         <small>
           Daily dispatch · {people.length} by bus · {s.date} ·{" "}
-          {offline ? "Offline rehearsal" : "Private demo"}
+          {offline ? "Offline rehearsal" : s.schoolMode ? "School dispatch" : "Private demo"}
         </small>
         <h2>
           {people.length} / {s.pupils.length} riding · {absences.length} absent
@@ -1751,7 +1753,10 @@ export function Portals({ data, save, manage, scope, studentsOnly }: Props) {
           </div>
         </section>
         <div className="grid gap-4 min-w-0">
-          <section className="panel p-5 grid gap-3">
+          {s.schoolMode ? <section className="panel p-5">
+            <strong>School accounts</strong>
+            <p>Students, parents and drivers sign in with their assigned college accounts. Access is managed by the school database administrator.</p>
+          </section> :           <section className="panel p-5 grid gap-3">
             <strong>Portal invitations</strong>
             <label>
               Student
@@ -1799,7 +1804,7 @@ export function Portals({ data, save, manage, scope, studentsOnly }: Props) {
             <p>
               {offline
                 ? "Offline preview only."
-                : "Each new invitation replaces the previous one for that role and person. Share privately with the intended recipient only."}
+                : "Invitations expire in seven days. Reissuing revokes the previous link for that person and role. Share privately."}
             </p>
             {invite && (
               <div className="flex gap-4 flex-wrap">
@@ -1828,7 +1833,7 @@ export function Portals({ data, save, manage, scope, studentsOnly }: Props) {
                 )}
               </div>
             )}
-          </section>
+          </section>}
         </div>
       </div>
     </fieldset>

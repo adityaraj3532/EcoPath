@@ -64,6 +64,7 @@ export type RouteStop = Stop & {
   boarded: number;
 };
 export type State = {
+  schoolMode?: boolean;
   role: Role;
   trips: string[];
   delays: number[];
@@ -148,10 +149,24 @@ export type Action = {
 };
 const api = "/api/v1/dispatch";
 class AccessExpired extends Error {}
+let schoolToken: (() => Promise<string>) | undefined;
+export function setSchoolToken(getToken?: () => Promise<string>) {
+  schoolToken = getToken;
+}
+export async function planningHeaders(): Promise<Record<string,string>> {
+  const bearer = await schoolToken?.();
+  return {"Content-Type":"application/json", ...(bearer ? {Authorization:"Bearer "+bearer} : {})};
+}
 async function send(token: string, body?: object) {
+  const headers: Record<string,string> = {"Content-Type":"application/json", "X-Dispatch": token};
+  if (token==="school" || (!token && schoolToken)) {
+    const bearer = await schoolToken?.();
+    if (!bearer) throw Error("Sign in again to access school dispatch.");
+    headers.Authorization = "Bearer " + bearer;
+  }
   const res = await fetch(api + (token && body ? "/action" : ""), {
     method: body ? "POST" : "GET",
-    headers: { "Content-Type": "application/json", "X-Dispatch": token },
+    headers,
     body: body ? JSON.stringify(body) : undefined,
     cache: "no-store",
     signal: AbortSignal.timeout(20000),

@@ -1,3 +1,4 @@
+import { planningHeaders } from "./dispatch";
 import { useState, useEffect, useRef } from "react";
 import {Network} from "./Network";
 import {
@@ -44,6 +45,7 @@ export function useTomorrow() {
   ] as const;
 }
 export function Planner({
+  scope,
   page,
   save,
   focusBus,
@@ -55,6 +57,7 @@ export function Planner({
   paused: boolean;
   price: number;
   page: number;
+  scope: string;
   save: (d: Records) => string;
   focusBus: number;
 }) {
@@ -79,7 +82,7 @@ export function Planner({
   const optimize = page === 5;
   const pupils = data.pupils.filter((p) => !p.archived);
   // Absences come only from parents cancelling a ride in their portal.
-  const live = useLive();
+  const live = useLive(scope);
   const reported = live?.pupils?.filter((p) => p.cancelled) ?? [];
   const absent = optimize
     ? reported.map((p) => p.id).filter((id) => pupils.some((p) => p.id === id))
@@ -179,7 +182,7 @@ export function Planner({
             moves.push([p.id, roads.ids[merged.into[n - 1]]]);
         });
       try {
-        await dispatch(liveKey(), {
+        await dispatch(liveKey(scope), {
           action: "adopt",
           plan: valid.plan,
           moves,
@@ -246,7 +249,7 @@ export function Planner({
             const next = { ...sc, window } as typeof sc;
             const response = await fetch("/api/v1/optimize", {
               method: "POST",
-              headers: { "Content-Type": "application/json" },
+              headers: await planningHeaders(),
               body: JSON.stringify(next),
               signal: AbortSignal.timeout(20000),
             }).catch(() => null);

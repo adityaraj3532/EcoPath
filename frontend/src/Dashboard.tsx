@@ -426,7 +426,7 @@ export function Dashboard({
                 {notice ||
                   (dirty
                     ? "Unsaved changes"
-                    : "School workspace · Synthetic competition data")}
+                    : "School workspace · Review all stop coordinates before dispatch")}
               </span>
               <button
                 className="action"
@@ -462,7 +462,7 @@ export function Dashboard({
               </div>
             </div>
             {(page === 5 || page === 3) && (
-              <Planner
+              <Planner scope={admin ? "school." + admin.id : "demo"}
                 page={page}
                 save={save}
                 focusBus={page === 3 ? selected : -1}
@@ -479,7 +479,7 @@ export function Dashboard({
                   pick(-1);
                   go(1);
                 }}
-                scope={admin ? "school." + admin.name : "demo"}
+                scope={admin ? "school." + admin.id : "demo"}
               />
             )}
             {unmapped && (
@@ -575,13 +575,13 @@ export function Dashboard({
                 data={data}
                 save={save}
                 manage={() => go(1)}
-                scope={admin ? "school." + admin.name : "demo"}
+                scope={admin ? "school." + admin.id : "demo"}
               />
             )}
             {page === 1 && <Import data={data} save={save} />}
-            {page === 7 && <Drivers scope={admin ? "school." + admin.name : "demo"} data={data} page={page} selected={selected} pick={pick} save={save}/>}
+            {page === 7 && <Drivers scope={admin ? "school." + admin.id : "demo"} data={data} page={page} selected={selected} pick={pick} save={save}/>}
             {(page === 1 || page === 2) && (
-              <Manage
+              <Manage school={!!admin}
                 data={data}
                 page={page}
                 selected={selected}
@@ -672,14 +672,14 @@ export function Dashboard({
           </article>
           <footer className="footer">
             <span>© 2026 EcoPath · Smart School Mobility</span>
-            {import.meta.env.PROD && !offline && (
+            {import.meta.env.PROD && !offline && !admin && (
               <a href="/" download="EcoPath.html">
                 <Download size={14} /> Download offline demo
               </a>
             )}
             <span>
               <ShieldCheck size={14} />
-              Synthetic demo dashboard
+              {admin ? "School workspace" : "Synthetic demo dashboard"}
             </span>
           </footer>
         </div>

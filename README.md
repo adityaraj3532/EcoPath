@@ -6,6 +6,10 @@ The existing Windows bundle and workspace keep their EcoRoute filenames for comp
 
 B. K. Birla College transport demo, Kalyan, Maharashtra. The campus location is approximate. The 160 fictional students, 38 pickup points and 10 buses are simulated. Do not use as an official college schedule.
 
+## Backend and school database
+
+See [School server setup](SCHOOL_SETUP.md) for FastAPI, local SQLite testing, PostgreSQL migrations, Supabase roles and Docker deployment.
+
 ## Start on Windows
 
 For the street map demo, run these commands in PowerShell from the repository root. Keep the terminal open. The launcher uses Python’s standard library and opens a local browser tab with simulated dispatch.
@@ -40,7 +44,7 @@ Visit http://127.0.0.1:8000/#demo and http://127.0.0.1:8000/docs. Use an approve
 - **Student and parent** — bus number, driver name, driver contact, seats, stop timings with the student's own stop highlighted, and a live map. Select **Live map** to follow the bus or focus a numbered stop. The marker requires a driver update less than 60 seconds old. A stale or stopped signal hides the marker. Times come from the schedule and reported delay. Distances are straight-line. Dashed lines indicate missing road geometry.
 - **Preview bus tracking** — open `/#track` for an isolated 12× Kalyan route replay with synthetic stops and driver details. The replay never requests geolocation or writes attendance. For device testing, open the Driver portal on HTTPS or localhost, start a published trip under Route schedule, then choose Live map → Share bus GPS and allow location access. Keep the page open. Check the corresponding Student portal in another tab. Device fixes are polled about every five seconds and dashboards refresh about every three seconds. Demo drive fixes are labelled separately. Only use synthetic accounts and a test location in this demo.
 - **Admin portal** — bus table with driver, contact and status (Scheduled, On route or Scheduled later with a departure time), a student table with registration number, assigned bus and boarding status (waiting at stop, boarded, arrived, absent or reported absent), and **Use fewest buses**, which consolidates present students onto as few buses as capacity and pickup windows allow and compares buses, seat use, distance and CO₂ with the current assignment. Unused buses show as "Not needed today".
-- **Fleet** — register of route, total, assigned and free seats, availability and next service date per bus. Edit driver contact, service date and maintenance notes from the bus list. Contact and maintenance fields are kept in browser storage only and are not yet part of the Supabase schema.
+- **Fleet** — register of route, total, assigned and free seats, availability and next service date per bus. Edit driver contact, service date and maintenance notes from the bus list. School mode stores contacts and maintenance details with the roster.
 
 - **Optimize** — the default goal is **Fewest buses and fuel**: the solver charges a fixed cost for every bus that leaves the depot, so pickups are consolidated while seat capacity, pickup windows and trip limits still hold. The result shows buses saved, diesel and rupees saved per morning, seat fill and CO₂ saved per day and per 220-day year. Choose **Shortest distance only** for the original behaviour.
 - **Admin → Students** — after starting attendance, view absences and review parent boarding changes. Reached stops retain their numbers and turn green on the map and route list.
@@ -70,7 +74,7 @@ Vite serves http://localhost:5173 and proxies /api to port 8000. Run npm run bui
 
 ## Supabase and access
 
-The old Supabase seed uses the previous fleet and is incompatible with this demo. No credentials are needed for demo mode. To connect a **test** Supabase project apply supabase/migrations in filename order, then supabase/seed.sql. Create an email user in Supabase Auth and insert a profiles row with that user's UUID, role admin and the seeded school UUID. Copy .env.example to .env and provide the URL and publishable key only. Never use privileged keys here. Restart FastAPI, sign in and explicitly save edits. Sessions use in-memory tokens. The transport_snapshot RPC checks the authenticated administrator, locks their school, checks revision and rejects over-capacity assignments. This competition schema assumes the eight Kalyan buses and fixed pickup IDs. Anonymous demo changes use browser storage independently. The demo API's summary endpoint returns initial totals.
+Use [School server setup](SCHOOL_SETUP.md) for the ten-bus roster and role assignments. Demo access is separate from authenticated school access.
 
 
 ## VS Code
@@ -81,24 +85,24 @@ Open EcoRoute.code-workspace and allow the optional task only if you trust the r
 
 Select Student, Parent, Driver or Admin to open the synthetic demo directly. Switch roles in the same tab to share attendance and requests. Opening a family or driver portal first creates a demo with the first pupil present. Direct access can replace an earlier invitation for that demo role and subject. School admin sign-in remains separate.
 
-Open the server at /#admin or select School portals on the overview. Use only synthetic school records. The dispatch service is a temporary hackathon sandbox. Each creator controls their own roster copy using a private session key in the current browser tab. It does not grant access to other schools or Supabase. Use a single FastAPI worker. A restart, an explicit End session or 36 hours of inactivity invalidates the session. Closing the admin tab can lose the admin key. End the session before leaving.
+Open /#admin for synthetic dispatch. In school mode, sign in through the account chooser. Use only verified accounts and enrollments.
 
-For unattended scheduling, run the single FastAPI worker above continuously. It checks every 10 seconds and also advances sessions on access. Session data is in memory. The standalone demo checks the clock on portal refresh and cannot schedule while closed.
+Keep FastAPI running for the 10 PM IST scheduler. It checks every 10 seconds and catches up on access. SQLite demo dispatch and PostgreSQL school dispatch survive restarts. The standalone HTML demo requires an open tab.
 
 1. **Admin** — Start attendance to copy the active roster and fleet. All students ride by default. Review future reports in Students. Starting a trip locks current attendance.
-2. **Invitations** — Choose a student or bus and select the corresponding portal button. Preview it in place, open another tab or copy the private link. The link grants access to one role and one child or bus. A new link for the same role and subject revokes the previous one. Links are bearer credentials. Share them privately. Opening a link on another device requires that device to have access to the same HTTPS server. A localhost URL works on the same computer only. The private Cloud preview is owner-only.
+2. **Access** — Demo invitations are private temporary links. School users sign in to assigned accounts.
 3. **Student and parent** — Select pickup or return drop-off, a mapped stop and an optional preferred time. Students must give a reason. Requests go directly to the admin. Approved times are daily preferences and do not override shared stop schedules. Seat counts reflect today’s reservations. A rejection requires a reason and preserves the schedule. An administrator must separately verify route, safety and timing and approve the exact pending request. The server checks capacity and blocks changes after trips start. Re-optimize and publish after pickup approval. The return location is a daily record, not afternoon navigation. Invitations are demo access credentials. Never share them publicly.
 4. **Driver** — After publication, start a trip, then share GPS on a stationary bus device using HTTPS or localhost. The latest position appears in authorized views only while active and fresh (60 seconds). Confirm boarding, absences and school arrivals. Report delays or incidents. End trip once every passenger is accounted for. This clears the position. Segment availability reserves a seat from pickup through arrival. Boarding converts a reservation to onboard occupancy without consuming another seat.
 5. **Family** — See the assigned stop, estimated pickup time, available seats, estimated passenger emissions and current-day timeline. Updates poll every three seconds. Approaching alerts use a 500 m straight-line radius. ETA is scheduled time plus driver-reported delay. The emissions estimate divides trip diesel emissions equally among assigned riders.
 6. **Offline** — EcoRoute.html supports single-tab portal previews, attendance, local planning and simulated status updates. Device GPS can mark stops locally on localhost but cannot synchronize with other devices. Reloading clears the rehearsal.
 
-This is not a production identity, custody or location monitoring service. Real deployment requires verified guardian and driver accounts, authenticated enrollment, transport and privacy safeguards, secure hosting, retention controls and durable storage. Do not enter real children's data.
+Use synthetic records until account provisioning, route verification, custody procedures, retention and deployment security have been reviewed by the school.
 
 ## Location import and deployment boundaries
 
 In Students, import a simple unquoted CSV with headers `name,class,latitude,longitude`. Example synthetic row, `Sample A,6B,28.599,77.335`. Review the proposed common stops and adjust manually before confirming. The 500 m screen uses straight-line distance to existing mapped stops. It cannot certify sidewalks, crossings or accessibility. Road costs still come from the OSRM matrix.
 
-Migration 004 adds scoped tables and read policies for guardian links, vehicles, assignments, approvals, trips, locations, events, reservations and reports. The running dispatch sandbox remains in memory and does not write these tables. Roster sync uses the earlier Supabase snapshot RPC. Demo invitations stand in for verified school identities. Activity and audit records expire with the session. Production requires authenticated enrollment, durable workflows, encrypted hosting, independent vehicle and guardian verification and formal retention controls. The fleet solver uses ten bus slots. Private offers are one matching pair at a time. The app does not deliver external emergency alerts, push notifications or measured fuel telemetry.
+The active dispatch snapshot uses private database tables from migration 005. The journey tables in migration 004 are separate. Refer to SCHOOL_SETUP.md for retention and deployment limitations.
 
 ### Kalyan fleet capacity
 

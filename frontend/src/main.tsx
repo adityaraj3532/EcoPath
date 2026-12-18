@@ -6,11 +6,11 @@ import {
   BusFront,
   ArrowLeft,
 } from "lucide-react";
-import {offline, type Role} from "./dispatch";
+import {offline, setSchoolToken, type Role} from "./dispatch";
 import { Family, demoPortal } from "./Portals";
 import { initial, validate, type Admin, type Records } from "./records";
 import { Dashboard } from "./Dashboard";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
   ArrowRight,
@@ -35,7 +35,7 @@ async function api(path: string, token?: string) {
   if (!response.ok)
     throw Error(
       response.status === 403
-        ? "School admin access required."
+        ? "Your college must activate this account first."
         : "Unable to reach the school service.",
     );
   return response.json();
@@ -53,9 +53,19 @@ function App() {
     window.addEventListener("hashchange", change);
     return () => window.removeEventListener("hashchange", change);
   }, []);
+  const [secure, setSecure] = useState<boolean | null>(offline ? false : null);
+  useEffect(()=>{
+    if (!offline) api("config").then(c=>setSecure(!!c.url)).catch(()=>{
+      setSecure(true);
+      warn("Unable to verify server configuration.");
+    });
+  },[]);
   const [role, choose] = useState<Role>();
   const [token, visit] = useState("");
+  const logout = useRef<() => void>(()=>{});
   function reset() {
+    logout.current();
+    logout.current=()=>{};
     choose(undefined);
     visit("");
     warn("");
@@ -107,14 +117,28 @@ function App() {
         );
       const { createClient } = await import("@supabase/supabase-js");
       const client = createClient(url, publishableKey, {
-        auth: { persistSession: false, autoRefreshToken: false },
+        auth: { persistSession: false, autoRefreshToken: true },
       });
       const { data, error } = await client.auth.signInWithPassword({
         email: String(form.get("email")),
         password: String(form.get("password")),
       });
       if (error) throw Error(error.message);
-      const { school: name } = await api("auth/me", data.session.access_token);
+      const { school: name, id, active, role: actual } = await api("auth/me", data.session.access_token);
+      if (actual !== role) {
+        await client.auth.signOut({scope:"local"});
+        throw Error("Choose the account type assigned by your college.");
+      }
+      if (actual!=="admin") {
+        if (!active) throw Error("No active dispatch. Ask the college to start attendance.");
+        setSchoolToken(async()=> (await client.auth.getSession()).data.session?.access_token ?? "");
+        logout.current=()=>{
+          setSchoolToken();
+          void client.auth.signOut({scope:"local"});
+        };
+        visit("school");
+        return;
+      }
       const { data: snapshot, error: readError } =
         await client.rpc("transport_snapshot");
       if (readError) throw Error(readError.message);
@@ -128,14 +152,27 @@ function App() {
             pupils: snapshot.pupils,
             stops: snapshot.stops,
           }
-        : initial;
+        : {
+          pupils: [],
+          stops: structuredClone(initial.stops),
+          buses: initial.buses.map(b=>({...b,driver:"Unassigned "+b.id,phone:"",service:"",notes:"",active:false,riders:0})),
+        };
       if (
-        validate(records) ||
+        (snapshot.buses && snapshot.buses.length !== 10) || validate(records) ||
         initial.stops.some((s) => !records.stops?.some((o) => o.id === s.id))
       )
-        throw Error("School needs the Kalyan, Maharashtra demo stop dataset.");
+        throw Error("Check the 10 bus slots and all 38 mapped Kalyan stops before sign-in.");
+      const storage = "ecopath.kalyan.dispatch.v3.school."+id;
+      if (active) sessionStorage.setItem(storage,"school");
+      else sessionStorage.removeItem(storage);
+      setSchoolToken(async()=> (await client.auth.getSession()).data.session?.access_token ?? "");
       set({
-        name,
+        id, name,
+        logout: () => {
+          setSchoolToken();
+          sessionStorage.removeItem(storage);
+          void client.auth.signOut({scope:"local"});
+        },
         records,
         persist: async (payload) => {
           const { data: saved, error } = await client.rpc(
@@ -153,9 +190,10 @@ function App() {
     }
   }
   if (track) return <TrackerDemo />;
-  if (/^#portal\/[A-Za-z0-9_-]+$/.test(location.hash))
+  if (secure===false && /^#portal\/[A-Za-z0-9_-]+$/.test(location.hash))
     return <Family token={location.hash.slice(8)} />;
-  if (demo || school)
+  if (secure===null) return <main className="chooser">Connecting to EcoPath…</main>;
+  if ((demo && !secure) || school)
     return (
       <Dashboard
         admin={school}
@@ -163,6 +201,7 @@ function App() {
         exit={() => {
           if (!offline)
             history.replaceState(null, "", location.pathname);
+          school?.logout();
           reset();
           set(undefined);
           openDemo(false);
@@ -171,7 +210,7 @@ function App() {
     );
   if (token)
     return (
-      <Family key={token} token={token} back={reset} onRole={switchRole} />
+      <Family key={token} token={token} back={reset} onRole={secure ? undefined : switchRole} />
     );
   if (!role)
     return (
@@ -190,6 +229,7 @@ function App() {
                 disabled={busy}
                 style={{ "--accent": tint } as React.CSSProperties}
                 onClick={async () => {
+                  if (secure) return choose(id);
                   if (id === "admin") return openDemo(true);
                   loading(true);
                   warn("");
@@ -212,9 +252,9 @@ function App() {
             ))}
           </div>
           <p className="mt-6" role="status">
-            {busy ? "Opening portal…" : "Demo · Synthetic school data"}
+            {busy ? "Opening portal…" : secure ? "School access · Sign in with your college account" : "Demo · Synthetic school data"}
           </p>
-          <button
+          {!secure && <button
             className="demoLink"
             onClick={() => {
               location.hash = "track";
@@ -222,7 +262,7 @@ function App() {
           >
             <PlayCircle size={18} />
             Preview bus tracking
-          </button>
+          </button>}
           {error && <p role="alert">{error}</p>}
           <button
             className="mt-4 underline"
@@ -255,10 +295,10 @@ function App() {
               <ArrowLeft size={18} />
               Change account type
             </button>
-            <small>Admin portal</small>
+            <small>{role} portal</small>
             <h1>Welcome back</h1>
             <p className="mb-9 text-gray-500">
-              Sign in to manage your school transport.
+              Sign in with your assigned school account.
             </p>
             <label htmlFor="email">Email address</label>
             <div className="field">
@@ -269,7 +309,7 @@ function App() {
                 autoComplete="username"
                 required
                 type="email"
-                placeholder="admin@school.edu"
+                placeholder="name@college.edu"
               />
             </div>
             <label htmlFor="password">Password</label>
@@ -299,7 +339,7 @@ function App() {
             <button disabled={busy} className="primary">
               Sign in <ArrowRight size={19} />
             </button>
-            <div className="flex items-center gap-4 text-gray-400 text-xs my-6">
+            {!secure && <><div className="flex items-center gap-4 text-gray-400 text-xs my-6">
               <hr className="grow" />
               or
               <hr className="grow" />
@@ -315,7 +355,7 @@ function App() {
             </button>
             <p className="text-xs text-center mt-4 text-gray-500">
               Synthetic data · No account required
-            </p>
+            </p></>}
           </form>
         </div>
       </section>

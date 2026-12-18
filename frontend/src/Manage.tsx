@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { derive, initial, reg, type Records, type Table } from "./records";
 type Props = {
+  school?: boolean;
   data: Records;
   save: (d: Records) => string;
   page: number;
@@ -22,6 +23,7 @@ export function Drivers(props: Props & { scope: string }) {
   return <Manage {...props} plan={plan} />;
 }
 export function Manage({
+  school,
   data,
   save,
   page,
@@ -352,8 +354,8 @@ export function Manage({
         </div>
       ) : (
         <div className="row bg-emerald-50/60">
-          <p>{rows.length} records · Synthetic data only · Demo workspace</p>
-          <button
+          <p>{rows.length} records · {school ? "School workspace" : "Synthetic data only · Demo workspace"}</p>
+          {!school && <button
             className="flex gap-1 items-center"
             onClick={() => {
               if (
@@ -370,7 +372,7 @@ export function Manage({
           >
             <RotateCcw size={14} />
             Reset demo
-          </button>
+          </button>}
         </div>
       )}
       {rows.length ? (

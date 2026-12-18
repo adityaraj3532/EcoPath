@@ -107,6 +107,8 @@ export function validate(data: Records) {
   return "";
 }
 export type Admin = {
+  id: string;
+  logout: () => void;
   name: string;
   records: Records;
   persist: (r: Records) => Promise<void>;

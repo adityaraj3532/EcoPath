@@ -1,0 +1,11 @@
+**
+!Dockerfile
+!backend/
+!backend/requirements.txt
+!backend/app/
+!backend/app/*.py
+!data/
+!data/*.json
+!EcoRoute.html
+**/__pycache__
+**/.env*

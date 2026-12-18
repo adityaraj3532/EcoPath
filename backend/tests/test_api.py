@@ -1,6 +1,6 @@
 import httpx
 from fastapi.testclient import TestClient
-from backend.app import main
+from backend.app import main, auth
 
 client = TestClient(main.app)
 
@@ -11,14 +11,15 @@ def test_demo():
 
 
 def test_admin(monkeypatch):
-    monkeypatch.setattr(main, "url", "https://example.invalid")
-    monkeypatch.setattr(main, "key", "test")
+    monkeypatch.setattr(main, "school_mode", lambda: True)
+    monkeypatch.setattr(auth, "url", "https://example.invalid")
+    monkeypatch.setattr(auth, "key", "test")
     role = "parent"
 
     async def get(self, url, **kwargs):
         assert self.headers["Authorization"] == "Bearer test"
         body = {"id": "one"} if url.endswith("user") else [
-            {"role": role, "schools": {"name": "A", "city": "B"}}]
+            {"school_id":"test-school","role": role, "schools": {"name": "A", "city": "B"}}]
         return httpx.Response(200, json=body, request=httpx.Request("GET", url))
 
     monkeypatch.setattr(httpx.AsyncClient, "get", get)
