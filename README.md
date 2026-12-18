@@ -107,3 +107,9 @@ The active dispatch snapshot uses private database tables from migration 005. Th
 ### Kalyan fleet capacity
 
 The synthetic fleet has six 25-seat buses and four 20-seat buses. Planning holds back one seat per bus. The bundled 160-rider example uses seven buses with 170 physical seats, giving 94.1% overall occupancy. Attendance, maintenance and timing constraints can change these results. The original comparison remains visible after applying a plan.
+
+### Render hackathon demo
+
+[Deploy the Blueprint](https://dashboard.render.com/blueprint/new?repo=https://github.com/adityaraj3532/EcoPath) from main. Use a fresh Render PostgreSQL database. The web service serves the committed React bundle and FastAPI on the Render-assigned port. Render injects the private database URL. Startup creates the two demo tables and /api/v1/health checks both. Open the web service URL without a standalone query parameter. Deploy new commits manually after rebuilding EcoRoute.html.
+
+Use synthetic data only. Anyone with the URL can create a demo. Dispatch sessions expire after 36 hours without writes. Browser roster edits remain local. Free Render PostgreSQL expires after 30 days and the free web service sleeps when idle, so nightly updates can be delayed until wake-up. For real school accounts use SCHOOL_SETUP.md and a separate database.

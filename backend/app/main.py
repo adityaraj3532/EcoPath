@@ -25,6 +25,9 @@ async def lifespan(app):
         raise RuntimeError("Invalid ECOPATH_MODE")
     if school_mode() and (not url.startswith("https://") or not key):
         raise RuntimeError("School mode requires Supabase Auth configuration")
+    if os.getenv("ECOPATH_RENDER_DEMO") == "1":
+        from .render_demo import initialize
+        await asyncio.to_thread(initialize)
     await asyncio.to_thread(health)
     task = asyncio.create_task(run_dispatch_clock())
     try:
