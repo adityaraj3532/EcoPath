@@ -33,7 +33,13 @@ export type Child = Omit<Records["pupils"][number], "archived"> & {
     stop: number;
   };
 };
-export type GPS = { lat: number; lng: number; at: number };
+export type GPS = {
+  lat: number;
+  lng: number;
+  at: number;
+  simulated?: boolean;
+  accuracy?: number | null;
+};
 export type BusStatus = "Scheduled" | "On route" | "Scheduled later";
 export type BusInfo = {
   id: number;
@@ -123,6 +129,8 @@ export type Action = {
   note?: string;
   name?: string;
   grade?: string;
+  simulated?: boolean;
+  accuracy?: number;
   lat?: number;
   lng?: number;
   bus_status?: BusStatus;
@@ -218,7 +226,8 @@ function replan(d: Drill, reason: string) {
     const group = d.pupils.filter(
       (q) => rides(q) && d.stops.find((v) => v.id === q.stop)!.bus === o.bus,
     ).length;
-    p.footprint = (distance(plan[o.bus]) * 2.68) / d.buses[o.bus].mileage / group;
+    p.footprint =
+      (distance(plan[o.bus]) * 2.68) / d.buses[o.bus].mileage / group;
     if (!d.plan || before.get(o.id) !== o.bus + " " + o.time)
       p.events.unshift({
         at,
@@ -558,6 +567,7 @@ export async function dispatch(key: string, c?: Action): Promise<State> {
       case "end":
         if (group(id).some((p) => ["Waiting", "Boarded"].includes(p.status)))
           throw Error("Account for every passenger first");
+        delete d.gps[id];
         d.trips[id] = "Completed";
         d.status[id] = "Completed";
         group(id).forEach((p) => log(p, "Trip completed"));
@@ -567,7 +577,7 @@ export async function dispatch(key: string, c?: Action): Promise<State> {
         group(id).forEach((p) => log(p, c.note + " · " + c.delay + " min"));
         break;
       case "gps":
-        d.gps[id] = { lat: c.lat!, lng: c.lng!, at };
+        d.gps[id] = { simulated: true, lat: c.lat!, lng: c.lng!, at };
         break;
       case "stop":
         delete d.gps[id];

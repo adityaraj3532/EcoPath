@@ -1,0 +1,605 @@
+.trackDemo {
+  min-height: 100dvh;
+  color: var(--ink);
+  background: var(--bg);
+  font-size: 14px;
+}
+.trackDemo > header,
+.trackHeading,
+.trackerLogo,
+.trackerLogo i,
+.trackDemo header span,
+.trackDemo header a,
+.trackHeading span,
+.vehicle,
+.trackGlyph,
+.pickup > div,
+.pickup span,
+.itinerary h3,
+.trackList button,
+.trackBar,
+.trackSource,
+.trackActions,
+.playback,
+.demoLink {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.trackDemo > header {
+  height: 76px;
+  background: var(--surface);
+  padding: 0 max(4vw, calc(50% - 700px));
+  border-bottom: 1px solid var(--edge);
+  gap: 20px;
+}
+.trackDemo header .themeButton {
+  margin-left: auto;
+}
+.trackerLogo {
+  font-size: 23px;
+  letter-spacing: -1px;
+  font-weight: 850;
+}
+.trackerLogo i {
+  width: 40px;
+  height: 40px;
+  border-radius: 14px;
+  background: var(--accent);
+  justify-content: center;
+  color: #162510;
+}
+.trackDemo header a,
+.trackDemo header span,
+.trackHeading span {
+  font-weight: 650;
+  font-size: 14px;
+}
+.trackDemo header span,
+.trackHeading span,
+.trackDemo footer {
+  color: var(--muted);
+}
+.trackDemo header a:hover {
+  color: var(--accent-text);
+}
+.trackDemo main {
+  width: min(92%, 1400px);
+  margin: auto;
+  padding: clamp(18px, 3.5vh, 44px) 0;
+}
+.trackHeading {
+  justify-content: space-between;
+  margin-bottom: 22px;
+}
+.trackHeading h1 {
+  font-size: clamp(26px, 3vw, 38px);
+  line-height: 1.15;
+  letter-spacing: -0.045em;
+  margin: 0;
+}
+.trackDemo footer {
+  font-size: 12px;
+  margin: 16px 0 0;
+}
+.demoLink {
+  margin: 16px auto 0;
+  font-size: 15px;
+  font-weight: 750;
+  padding: 11px 18px;
+  border-radius: 24px;
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.tracker {
+  display: grid;
+  grid-template-columns: clamp(300px, 29%, 380px) minmax(0, 1fr);
+  container-type: inline-size;
+  border: 1px solid var(--edge);
+  border-radius: 24px;
+  overflow: hidden;
+  box-shadow: 0 8px 35px #081b210b;
+  background: var(--surface);
+  min-width: 0;
+  color: var(--ink);
+  font-size: 14px;
+}
+.trackInfo {
+  min-width: 0;
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+.vehicle {
+  gap: 13px;
+}
+.trackGlyph {
+  width: 49px;
+  height: 49px;
+  border-radius: 15px;
+  justify-content: center;
+  background: var(--accent);
+  color: #1f3013;
+  flex: none;
+}
+.vehicle h2 {
+  font-size: 21px;
+  letter-spacing: -0.04em;
+  font-weight: 820;
+  margin: 0;
+  line-height: 1.35;
+}
+.vehicle div > span {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+.vehicle .trackPill {
+  margin-left: auto;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  padding: 6px 10px;
+  line-height: 1.35;
+  border-radius: 24px;
+  font-size: 11px;
+  text-align: center;
+}
+.pickup {
+  border-radius: 17px;
+  background: linear-gradient(115deg, #143d37, #0a292c);
+  color: #fff;
+  padding: 18px 20px;
+  position: relative;
+  overflow: hidden;
+}
+.pickup:after {
+  content: "";
+  position: absolute;
+  inset: -140px -180px 0 30%;
+  background: repeating-radial-gradient(
+    ellipse,
+    transparent 0 11px,
+    #bcf39414 12px 13px
+  );
+  transform: rotate(35deg);
+  pointer-events: none;
+}
+.pickup > div {
+  justify-content: space-between;
+}
+.pickup span {
+  font-size: 13px;
+  font-weight: 650;
+  gap: 6px;
+  color: #daf1e7;
+}
+.pickup strong {
+  font-size: 25px;
+  letter-spacing: -0.04em;
+  color: #c0fc74;
+  line-height: 1.2;
+}
+.pickup > b {
+  display: block;
+  margin: 14px 0 5px;
+  font-size: 17px;
+}
+.pickup .pickDetail {
+  justify-content: start;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.pickDetail span {
+  font-size: 12px;
+}
+.pickDetail span + span:before {
+  content: "·";
+}
+.itinerary h3 {
+  font-size: 16px;
+  letter-spacing: -0.02em;
+  font-weight: 800;
+  justify-content: space-between;
+  margin: 0 0 10px;
+}
+.itinerary h3 span {
+  color: var(--muted);
+  font-size: 12px;
+  letter-spacing: 0;
+  font-weight: 600;
+}
+.trackList {
+  max-height: 440px;
+  overflow: auto;
+  margin-inline: -7px;
+}
+html[data-theme] .tracker .trackList button {
+  color: var(--ink);
+  font-size: 13px;
+  position: relative;
+  gap: 12px;
+  min-height: 49px;
+  width: 100%;
+  padding: 7px 8px;
+  border-radius: 11px;
+  text-align: left;
+  transform: none;
+  font-weight: 650;
+}
+.trackList button:not(:last-child):before {
+  content: "";
+  position: absolute;
+  left: 20px;
+  top: 50%;
+  height: 100%;
+  width: 2px;
+  background: var(--edge);
+}
+.trackList button i {
+  font-style: normal;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  flex: none;
+  border: 1px solid var(--edge);
+  color: var(--ink);
+  background: var(--surface);
+  font-size: 12px;
+  border-radius: 50%;
+  position: relative;
+  z-index: 1;
+}
+.trackList button.served i {
+  background: #69768b;
+  color: white;
+}
+.trackList .myRow {
+  background: var(--accent-soft);
+}
+.trackList .myRow i {
+  background: var(--accent);
+  color: #122509;
+  border-color: transparent;
+}
+.trackList time {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: var(--muted);
+  font-size: 12px;
+}
+.trackList em {
+  display: block;
+  font-style: normal;
+  font-size: 11px;
+  color: var(--accent-text);
+  font-weight: 750;
+}
+.trackList button:hover,
+.trackList button[aria-pressed="true"] {
+  background: var(--surface2);
+  box-shadow: inset 0 0 0 1px var(--edge);
+}
+.trackCanvas {
+  min-height: 515px;
+  isolation: isolate;
+  position: relative;
+  overflow: hidden;
+}
+.trackDemo .trackCanvas {
+  min-height: clamp(590px, calc(100dvh - 245px), 880px);
+}
+html[data-theme] .tracker .leaflet-container {
+  position: absolute;
+  inset: 0;
+  height: 100% !important;
+  width: 100%;
+  background-image: none !important;
+  background-color: var(--map-base, #e5eae7);
+  font-family: inherit;
+}
+html[data-theme="light"] .tracker .leaflet-tile-pane {
+  filter: saturate(0.55) brightness(1.02);
+}
+html[data-theme="dark"] .tracker .leaflet-tile-pane {
+  filter: invert(1) hue-rotate(190deg) saturate(0.58) brightness(0.9)
+    contrast(0.87);
+}
+html[data-theme] .tracker .leaflet-control-attribution,
+html[data-theme] .tracker .leaflet-control-attribution a {
+  font-size: 10px;
+  color: #183935;
+}
+.trackPin > div {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+}
+.trackPin span,
+.trackPin b {
+  position: absolute;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  transform: translate(-50%, -50%);
+  font-weight: 850;
+  font-size: 13px;
+  font-family: "Manrope Variable", sans-serif;
+  box-shadow: 0 2px 8px #051d3444;
+}
+.trackPin span {
+  height: 27px;
+  width: 27px;
+  border-radius: 50%;
+  background: white;
+  border: 3px solid #365df4;
+  color: #183366;
+}
+.trackPin.passed span {
+  background: #65768d;
+  border-color: white;
+  color: #fff;
+}
+.trackPin.myStop span,
+.trackPin.school span {
+  width: 36px;
+  height: 36px;
+  border: 3px solid white;
+  background: #b4ef48;
+  color: #142b0d;
+}
+.trackPin.school span {
+  background: #112735;
+  color: white;
+  border-radius: 12px;
+}
+.trackPin b {
+  font-size: 12px;
+  white-space: nowrap;
+  bottom: 9px;
+  background: #142638;
+  color: white;
+  border-radius: 9px;
+  padding: 5px 10px;
+}
+.trackPin.myStop b {
+  background: #b4ef48;
+  color: #142b0d;
+}
+.trackPin.selected span {
+  outline: 6px solid #456aff44;
+}
+.trackPin.vehiclePin span {
+  width: 46px;
+  height: 46px;
+  background: #ffca36;
+  color: #171f25;
+  border: 3px solid white;
+  border-radius: 16px;
+  box-shadow:
+    0 4px 12px #14263d55,
+    0 0 0 8px #ffc7354d;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .trackPin.vehiclePin span:after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 17px;
+    animation: trackerPing 2s ease-out infinite;
+  }
+  @keyframes trackerPing {
+    from {
+      box-shadow: 0 0 0 6px #ffb90088;
+    }
+    to {
+      box-shadow: 0 0 0 22px transparent;
+    }
+  }
+}
+.trackBar,
+.trackBottom {
+  position: absolute;
+  z-index: 800;
+  inset: 18px 18px auto;
+  pointer-events: none;
+  justify-content: space-between;
+  align-items: flex-start;
+}
+.trackBottom {
+  inset: auto 18px 24px;
+  display: grid;
+  gap: 12px;
+  justify-items: center;
+  justify-content: stretch;
+}
+.trackBar > *,
+.trackBottom > *,
+.trackActions > button {
+  pointer-events: auto;
+}
+.trackSource,
+.trackTools,
+.trackActions button,
+.playback,
+.trackChoice {
+  background: var(--surface);
+  border-radius: 15px;
+  box-shadow: 0 3px 16px #0e1c3430;
+  border: 1px solid var(--edge);
+}
+.trackSource,
+.trackChoice {
+  padding: 10px 14px;
+  border-radius: 24px;
+  font-size: 12px;
+  font-weight: 750;
+}
+.trackSource i {
+  height: 9px;
+  width: 9px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+.trackSource i.sim {
+  background: #ed9c14;
+  box-shadow: 0 0 0 4px #efa41422;
+}
+.trackSource i.real {
+  background: #1ad089;
+  box-shadow: 0 0 0 4px #1ad08933;
+}
+.trackTools {
+  display: grid;
+  overflow: hidden;
+}
+html[data-theme] .tracker .trackCanvas button {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  color: var(--ink);
+  gap: 8px;
+  font-weight: 750;
+  font-size: 13px;
+  transition:
+    background 0.2s,
+    transform 0.2s;
+}
+.trackTools button,
+.playback button {
+  height: 40px;
+  width: 40px;
+  flex: none;
+}
+.trackTools button + button {
+  border-top: 1px solid var(--edge);
+}
+.trackTools button:hover,
+.trackActions button:hover {
+  background: var(--surface2);
+}
+.trackActions button {
+  border-radius: 30px;
+  padding: 12px 18px;
+}
+html[data-theme] .tracker .trackCanvas button[aria-pressed="true"],
+html[data-theme] .tracker .playback button:first-child {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.playback {
+  padding: 9px 12px;
+  width: min(100%, 530px);
+  min-width: 0;
+  gap: 14px;
+}
+.playback button {
+  border-radius: 50%;
+  height: 36px;
+  width: 36px;
+}
+.playback time {
+  font-size: 13px;
+  white-space: nowrap;
+  letter-spacing: -0.02em;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+.playback b {
+  font-size: 12px;
+  color: var(--muted);
+}
+html[data-theme] .tracker .playback input[type="range"] {
+  padding: 0;
+  min-width: 0;
+  flex: 1;
+  height: 22px;
+  margin: 0;
+  border: 0;
+  accent-color: var(--accent-text);
+  cursor: pointer;
+  background: none;
+}
+@container (max-width:880px) {
+  .trackInfo,
+  .trackCanvas {
+    grid-column: 1/-1;
+  }
+  .trackInfo {
+    display: contents;
+  }
+  .vehicle {
+    padding: 16px 18px;
+    grid-column: 1/-1;
+  }
+  .pickup {
+    margin: 0 16px 16px;
+    grid-column: 1/-1;
+    padding: 13px 18px;
+  }
+  .pickup > b {
+    margin-top: 4px;
+  }
+  .trackCanvas {
+    min-height: 420px;
+  }
+  .trackDemo .trackCanvas {
+    min-height: clamp(400px, 55dvh, 560px);
+  }
+  .itinerary {
+    grid-column: 1/-1;
+    order: 4;
+    padding: 20px;
+  }
+}
+@media (max-width: 680px) {
+  .trackDemo > header {
+    height: 62px;
+    gap: 10px;
+  }
+  .trackerLogo {
+    font-size: 20px;
+  }
+  .trackDemo header span,
+  .trackHeading span {
+    display: none;
+  }
+  .trackHeading {
+    margin-bottom: 14px;
+  }
+  .trackDemo header a {
+    font-size: 12px;
+    gap: 3px;
+  }
+}
+@container (max-width:480px) {
+  .trackBottom {
+    inset: auto 8px 20px;
+    gap: 8px;
+  }
+  .trackBar {
+    inset: 10px 10px auto;
+  }
+  .trackActions button {
+    padding: 10px 13px;
+  }
+  .playback {
+    gap: 6px;
+    padding: 6px 8px;
+  }
+  .playback time {
+    font-size: 11px;
+  }
+  .pickup .pickDetail {
+    gap: 4px;
+  }
+  .trackSource {
+    padding: 8px 10px;
+  }
+  .trackTools button {
+    width: 34px;
+    height: 34px;
+  }
+}

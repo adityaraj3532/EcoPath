@@ -61,7 +61,13 @@ def test_portals(monkeypatch):
     assert post(driver, "ride", id=1).status_code == 200
     assert post(key, "mark", ids=[1], version=2).status_code == 409
     assert post(driver, "gps", lat=28, lng=77).status_code == 200
-    assert "0" in read(parent).json()["gps"]
+    assert read(parent).json()["gps"]["0"]["simulated"] is False
+    assert post(driver, "gps", lat=28, lng=77, simulated=True).status_code == 200
+    assert read(student).json()["gps"]["0"]["simulated"] is True
+    assert post(driver, "stop").status_code == 200
+    assert not read(student).json()["gps"]
+    assert post(driver, "gps", lat=28, lng=77, accuracy=8).status_code == 200
+    assert read(parent).json()["gps"]["0"]["accuracy"] == 8
     assert not read(link("parent", 2)).json()["gps"]
     assert post(driver, "ride", id=1, status="Arrived at school").status_code == 200
     assert "Arrived at school" in read(parent).text
