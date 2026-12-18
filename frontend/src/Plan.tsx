@@ -1,19 +1,10 @@
 import { useState, useEffect, useRef } from "react";
-import {
-  MapContainer,
-  TileLayer,
-  Polyline,
-  CircleMarker,
-  Tooltip,
-  Marker,
-} from "react-leaflet";
-import L from "leaflet";
+import {Network} from "./Network";
 import {
   check,
   clock,
   distance,
   inputs,
-  legs,
   load,
   leanWithin,
   span,
@@ -28,169 +19,11 @@ import {
   schedule,
   summary,
   type Plan,
-  type Route,
 } from "./planning";
 import { reg, type Records } from "./records";
 import { useLive, liveKey } from "./Portals";
 import { WINDOW, dispatch } from "./dispatch";
-import { Download, Play, Pause, RefreshCw, Search, UserX } from "lucide-react";
-type Point = [number, number];
-function point(n: number): Point {
-  return [roads.points[n][1], roads.points[n][0]];
-}
-function line(a: number, b: number) {
-  return (legs[a + "-" + b] || [point(a), point(b)]) as Point[];
-}
-function vehicle(route: Route, t: number): Point {
-  const j = route.findIndex(([, when]) => when > t);
-  if (j <= 0) return point(0);
-  const [a, start] = route[j - 1],
-    [b, end] = route[j];
-  const from = start + (a ? 120 : 0);
-  const path = line(a, b);
-  const f = Math.min(1, Math.max(0, (t - from) / Math.max(1, end - from)));
-  const step = (path.length - 1) * f,
-    k = Math.floor(step);
-  const left = path[k],
-    right = path[k + 1] || left;
-  return left.map((x, i) => x + (right[i] - x) * (step - k)) as Point;
-}
-function Playback({
-  plan,
-  bus,
-  data,
-  paused,
-}: {
-  plan: Plan;
-  bus: number;
-  data: Records;
-  paused: boolean;
-}) {
-  const [time, tick] = useState(3000),
-    [running, play] = useState(!paused);
-  useEffect(() => {
-    if (!running || paused) return;
-    const id = setInterval(() => tick((t) => (t + 6) % 5400), 100);
-    return () => clearInterval(id);
-  }, [paused, running]);
-  const [tiles, setTiles] = useState(location.protocol !== "file:");
-  return (
-    <div className="panel overflow-hidden">
-      <MapContainer
-        center={point(0)}
-        bounds={roads.points.map((_, i) => point(i))}
-        boundsOptions={{ padding: [25, 25] }}
-        scrollWheelZoom={false}
-        style={{ height: 365 }}
-      >
-        {tiles && (
-          <TileLayer
-            url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
-            eventHandlers={{ tileerror: () => setTiles(false) }}
-          />
-        )}
-        {plan.map(
-          (r, i) =>
-            r.length > 2 &&
-            (bus < 0 || bus === i) && (
-              <Track key={i} route={r} data={data} i={i} time={time} />
-            ),
-        )}
-        <CircleMarker
-          center={point(0)}
-          radius={9}
-          color="white"
-          fillColor="#12392c"
-          fillOpacity={1}
-        >
-          <Tooltip permanent>School</Tooltip>
-        </CircleMarker>
-      </MapContainer>
-      <div className="row">
-        <button
-          aria-label="Toggle playback"
-          disabled={paused}
-          onClick={() => play(!running)}
-        >
-          {running && !paused ? <Pause /> : <Play />}
-        </button>
-        <b>{clock(time)}</b>
-        <input
-          aria-label="Replay time"
-          type="range"
-          min={0}
-          max={5400}
-          value={time}
-          onChange={(e) => {
-            play(false);
-            tick(+e.target.value);
-          }}
-        />
-      </div>
-      <p className="px-4 pb-3">
-        Simulated playback · OSRM ·{" "}
-        <a href="https://www.openstreetmap.org/copyright">
-          © OpenStreetMap contributors
-        </a>{" "}
-        · Dashed lines connect uncached legs.{" "}
-        {tiles ? "" : "Offline map without tiles."}
-      </p>
-    </div>
-  );
-}
-function Track({
-  route: r,
-  data,
-  i,
-  time,
-}: {
-  route: Route;
-  data: Records;
-  i: number;
-  time: number;
-}) {
-  const b = data.buses[i];
-  return (
-    <>
-      {r.slice(1).map(([n, t], j) => {
-        const a = r[j][0];
-        return (
-          <Polyline
-            key={j}
-            positions={line(a, n)}
-            pathOptions={{
-              color: b.color,
-              weight: 4,
-              dashArray: legs[a + "-" + n] ? undefined : "6 6",
-            }}
-          >
-            <Tooltip>
-              {b.id} · {clock(t)} ·{" "}
-              {n
-                ? data.stops.find((s) => s.id === roads.ids[n])?.name
-                : "School"}
-            </Tooltip>
-          </Polyline>
-        );
-      })}
-      <Marker
-        position={vehicle(r, time)}
-        icon={L.divIcon({
-          className: "",
-          html:
-            '<b class="pin" style="background:' +
-            b.color +
-            '">' +
-            (i + 1) +
-            "</b>",
-          iconAnchor: [12, 12],
-        })}
-      >
-        <Tooltip>{b.id}</Tooltip>
-      </Marker>
-    </>
-  );
-}
+import { Download, RefreshCw, Search, UserX } from "lucide-react";
 /** Buses the admin takes out for maintenance, kept on this device. */
 type Tomorrow = { down: number[] };
 const tomorrowKey = "ecoroute.tomorrow.v1";
@@ -890,7 +723,7 @@ export function Planner({
         </select>
       </div>
       <div className="grid xl:grid-cols-[1.6fr_1fr] gap-4">
-        <Playback plan={plan} bus={bus} data={data} paused={paused} />
+        <Network pick={B} plan={plan} bus={bus} data={data} paused={paused} />
         <div className="panel p-4 overflow-auto max-h-[480px]">
           {plan.map((r, i) => (
             <details

@@ -1,3 +1,5 @@
+import "leaflet/dist/leaflet.css";
+import type { Route as Schedule } from "./planning";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   BusFront,
@@ -32,14 +34,14 @@ import { offline, type BusInfo, type RouteStop, type State } from "./dispatch";
 import { roads, replay, legs, minute, clock } from "./planning";
 import { ThemeButton } from "./Theme";
 
-type Point = [number, number];
+export type Point = [number, number];
 type Props = {
   bus: BusInfo;
   route: RouteStop[];
   gps: State["gps"];
   highlight?: number;
 };
-function geometry(ids: number[]) {
+export function geometry(ids: number[]) {
   const order = [0, ...ids.map((id) => roads.ids.indexOf(id)), 0];
   return order.slice(1).map((n, i) => {
     const path = legs[order[i] + "-" + n] as Point[] | undefined;
@@ -47,7 +49,7 @@ function geometry(ids: number[]) {
     return { path: path ?? [at(order[i]), at(n)], direct: !path };
   });
 }
-function Pin({
+export function Pin({
   point,
   kind,
   children,
@@ -89,7 +91,7 @@ function Pin({
   );
 }
 
-function Frame({
+export function Frame({
   follow,
   position,
   stopFollow,
@@ -132,7 +134,7 @@ const boundsOptions = {
   paddingBottomRight: [50, 96] as Point,
   maxZoom: 16,
 };
-const replayBounds = {
+export const replayBounds = {
   ...boundsOptions,
   paddingBottomRight: [50, 155] as Point,
 };
@@ -141,14 +143,20 @@ function timeOfDay(t: string, delay = 0) {
   const m = minute(t) + delay;
   return pad(Math.floor(m / 60) % 24) + ":" + pad(m % 60);
 }
-type Playback = {
+export type Playback = {
+  timeline: Schedule;
+  locked?: boolean;
   seconds: number;
   point: Point;
   playing: boolean;
   setPlaying: (v: boolean) => void;
   seek: (v: number) => void;
 };
-export function BusMap(props: Props & { demo?: Playback }) {
+export function BusMap(props: Props & { demo?: Playback; compact?: boolean }) {
+  const [preview, setPreview] = useState(false);
+  useEffect(() => {
+    setPreview(false);
+  }, [props.bus.id, props.bus.trip]);
   const route = props.route.filter((o) => roads.ids.indexOf(o.id) > 0);
   if (!route.length)
     return (
@@ -156,8 +164,40 @@ export function BusMap(props: Props & { demo?: Playback }) {
         No mapped stops on this route yet.
       </section>
     );
+  const allow = !props.demo && props.bus.trip !== "Active";
+  if (allow && preview) {
+    const visits = route.map((o) => [
+      roads.ids.indexOf(o.id),
+      (minute(o.time) - 405 + props.bus.delay) * 60,
+    ]);
+    const [first, t] = visits[0],
+      [last, end] = visits.at(-1)!;
+    const timeline = [
+      [0, t - roads.t[0][first]],
+      ...visits,
+      [0, end + 120 + roads.t[last][0]],
+    ];
+    return (
+      <div className="grid gap-2">
+        <button
+          className="action justify-self-start"
+          type="button"
+          onClick={() => setPreview(false)}
+        >
+          Exit simulation
+        </button>
+        <RouteReplay
+          key={JSON.stringify(timeline)}
+          {...props}
+          route={route}
+          timeline={timeline}
+        />
+      </div>
+    );
+  }
   return (
     <Tracker
+      preview={allow ? () => setPreview(true) : undefined}
       key={props.bus.id + ":" + route.map((s) => s.id).join()}
       {...props}
       route={route}
@@ -170,7 +210,9 @@ function Tracker({
   gps,
   highlight,
   demo,
-}: Props & { demo?: Playback }) {
+  compact,
+  preview,
+}: Props & { demo?: Playback; compact?: boolean; preview?: () => void }) {
   const options = demo ? replayBounds : boundsOptions;
   const [map, setMap] = useState<L.Map | null>(null);
   const [focus, setFocus] = useState<number | null>(null);
@@ -222,7 +264,7 @@ function Tracker({
   function go(i: number) {
     setFollow(false);
     setFocus(i);
-    map?.setView(stops[i], Math.max(16, map.getZoom()), { animate: true });
+    map?.setView(stops[i], Math.max(16, map.getZoom()), { animate: false });
   }
   function fit() {
     setFollow(false);
@@ -234,13 +276,13 @@ function Tracker({
     setFocus(null);
     setFollow(!follow);
     if (!follow)
-      map?.setView(point, Math.max(16, map.getZoom()), { animate: true });
+      map?.setView(point, Math.max(16, map.getZoom()), { animate: false });
   }
   const target = mine >= 0 ? mine : upcoming;
   const ahead = route.slice(0, target).filter((o) => !o.done).length;
   const remaining =
     demo && target >= 0
-      ? Math.ceil((plan[target + 1][1] - demo.seconds) / 60)
+      ? Math.ceil((demo.timeline[target + 1][1] - demo.seconds) / 60)
       : 0;
   const gap =
     point && target >= 0 ? L.latLng(point).distanceTo(stops[target]) : null;
@@ -259,7 +301,10 @@ function Tracker({
   const stopTime = (s: RouteStop) => timeOfDay(s.time, bus.delay);
   const selected = focus !== null ? route[focus] : undefined;
   return (
-    <section className="tracker" aria-label="Bus tracking">
+    <section
+      className={compact ? "tracker compactTrack" : "tracker"}
+      aria-label="Bus tracking"
+    >
       <div className="trackInfo">
         <div className="vehicle">
           <span className="trackGlyph">
@@ -346,7 +391,7 @@ function Tracker({
                 <School size={14} />
               </i>
               <b>{schoolName}</b>
-              {demo && <time>{clock(end)}</time>}
+              {demo && <time>{clock(demo.timeline.at(-1)![1])}</time>}
             </button>
           </div>
         </div>
@@ -361,6 +406,7 @@ function Tracker({
           maxZoom={19}
           scrollWheelZoom={false}
           zoomControl={false}
+          zoomAnimation={false}
           style={{ width: "100%", height: "100%" }}
         >
           <Frame
@@ -460,30 +506,7 @@ function Tracker({
             />
             {source}
           </div>
-          <div className="trackTools">
-            <button
-              type="button"
-              onClick={fit}
-              title="Fit route"
-              aria-label="Fit route"
-            >
-              <Maximize size={18} />
-            </button>
-            <button
-              type="button"
-              onClick={() => map?.zoomIn()}
-              aria-label="Zoom in"
-            >
-              <Plus size={20} />
-            </button>
-            <button
-              type="button"
-              onClick={() => map?.zoomOut()}
-              aria-label="Zoom out"
-            >
-              <Minus size={20} />
-            </button>
-          </div>
+          <MapTools map={map} fit={fit} />
         </div>
         <div className="trackBottom">
           {focus !== null && (
@@ -501,19 +524,13 @@ function Tracker({
                 : "Last confirmed stop · " + route[last].name}
             </span>
           )}
-          {(tiles === "offline" ||
-            tiles === "failed" ||
-            paths.some((p) => p.direct)) && (
-            <span className="trackChoice">
-              {tiles === "offline" || tiles === "failed"
-                ? "Street tiles unavailable. "
-                : ""}
-              {paths.some((p) => p.direct)
-                ? "Dashed lines connect stops without road data."
-                : ""}
-            </span>
-          )}
           <div className="trackActions">
+            {preview && (
+              <button type="button" onClick={preview}>
+                <Play size={15} />
+                Preview trip
+              </button>
+            )}
             {point && (
               <button type="button" aria-pressed={follow} onClick={followBus}>
                 <Navigation size={16} />
@@ -527,40 +544,21 @@ function Tracker({
               </button>
             )}
           </div>
-          {demo && (
-            <div className="playback">
-              <button
-                type="button"
-                onClick={() => demo.setPlaying(!demo.playing)}
-                aria-label={demo.playing ? "Pause replay" : "Play replay"}
-              >
-                {demo.playing ? (
-                  <Pause size={17} fill="currentColor" />
-                ) : (
-                  <Play size={17} fill="currentColor" />
-                )}
-              </button>
-              <time>{clock(demo.seconds)} AM</time>
-              <input
-                aria-label="Trip time"
-                type="range"
-                min={begin}
-                max={end}
-                value={demo.seconds}
-                onChange={(e) => demo.seek(+e.target.value)}
-              />
-              <b>{speed}×</b>
-              <button
-                type="button"
-                onClick={() => demo.seek(begin)}
-                aria-label="Restart replay"
-              >
-                <RotateCcw size={17} />
-              </button>
-            </div>
-          )}
+          {demo && <Scrubber demo={demo} />}
         </div>
       </div>
+      {(tiles === "offline" ||
+        tiles === "failed" ||
+        paths.some((p) => p.direct)) && (
+        <span className="trackNote">
+          {tiles === "offline" || tiles === "failed"
+            ? "Street tiles unavailable. "
+            : ""}
+          {paths.some((p) => p.direct)
+            ? "Dashed lines connect stops without road data."
+            : ""}
+        </span>
+      )}
     </section>
   );
 }
@@ -587,20 +585,30 @@ const sample = plan.slice(1, -1).map(([n, t], i) => ({
   boarded: 0,
   done: false,
 }));
-const segments = geometry(sample.map((o) => o.id)).map(({ path }) => {
-  const distances = [0];
-  for (let j = 1; j < path.length; j++)
-    distances.push(
-      distances[j - 1] + L.latLng(path[j]).distanceTo(path[j - 1]),
-    );
-  return { path, distances };
-});
-function interpolate(seconds: number): Point {
+export function measure(timeline: Schedule) {
+  return geometry(timeline.slice(1, -1).map(([n]) => roads.ids[n])).map(
+    ({ path }) => {
+      const distances = [0];
+      for (let j = 1; j < path.length; j++)
+        distances.push(
+          distances[j - 1] + L.latLng(path[j]).distanceTo(path[j - 1]),
+        );
+      return { path, distances };
+    },
+  );
+}
+const segments = measure(plan);
+export function interpolate(
+  seconds: number,
+  plan: Schedule,
+  segments: ReturnType<typeof measure>,
+): Point {
+  seconds = Math.min(plan.at(-1)![1], Math.max(plan[0][1], seconds));
   const i = plan.slice(1).findIndex(([, t]) => t >= seconds);
   const { path, distances } = segments[i];
+  const duration = Math.max(1, plan[i + 1][1] - plan[i][1]);
   const distance =
-    (distances.at(-1)! * (seconds - plan[i][1])) /
-    (plan[i + 1][1] - plan[i][1]);
+    (distances.at(-1)! * Math.max(0, seconds - plan[i][1])) / duration;
   const k = Math.max(
     1,
     distances.findIndex((d) => d >= Math.min(distance, distances.at(-1)!)),
@@ -680,7 +688,8 @@ export function TrackerDemo() {
             playing,
             setPlaying,
             seek,
-            point: interpolate(seconds),
+            point: interpolate(seconds, plan, segments),
+            timeline: plan,
           }}
         />
         <footer>
@@ -689,5 +698,116 @@ export function TrackerDemo() {
         </footer>
       </main>
     </div>
+  );
+}
+
+export function MapTools({ map, fit }: { map: L.Map | null; fit: () => void }) {
+  return (
+    <div className="trackTools">
+      <button
+        type="button"
+        onClick={fit}
+        title="Fit route"
+        aria-label="Fit route"
+      >
+        <Maximize size={18} />
+      </button>
+      <button type="button" onClick={() => map?.zoomIn()} aria-label="Zoom in">
+        <Plus size={20} />
+      </button>
+      <button
+        type="button"
+        onClick={() => map?.zoomOut()}
+        aria-label="Zoom out"
+      >
+        <Minus size={20} />
+      </button>
+    </div>
+  );
+}
+export function Scrubber({ demo }: { demo: Omit<Playback, "point"> }) {
+  return (
+    <div className="playback">
+      <button
+        type="button"
+        disabled={demo.locked}
+        onClick={() => demo.setPlaying(!demo.playing)}
+        aria-label={demo.playing ? "Pause replay" : "Play replay"}
+      >
+        {demo.playing ? (
+          <Pause size={17} fill="currentColor" />
+        ) : (
+          <Play size={17} fill="currentColor" />
+        )}
+      </button>
+      <time>{clock(demo.seconds)} AM</time>
+      <input
+        aria-label="Trip time"
+        type="range"
+        min={demo.timeline[0][1]}
+        max={demo.timeline.at(-1)![1]}
+        value={demo.seconds}
+        onChange={(e) => demo.seek(+e.target.value)}
+      />
+      <b>{speed}×</b>
+      <button
+        type="button"
+        onClick={() => demo.seek(demo.timeline[0][1])}
+        aria-label="Restart replay"
+      >
+        <RotateCcw size={17} />
+      </button>
+    </div>
+  );
+}
+
+export function useReplay(timeline: Schedule, locked = false) {
+  const start = timeline[0][1],
+    finish = timeline.at(-1)![1];
+  const [seconds, seek] = useState(start + (finish - start) * 0.23);
+  const [playing, setPlaying] = useState(
+    !matchMedia("(prefers-reduced-motion: reduce)").matches,
+  );
+  useEffect(() => {
+    if (!playing || locked) return;
+    const timer = setInterval(
+      () =>
+        seek((t) => (t >= finish ? start : Math.min(finish, t + speed / 10))),
+      100,
+    );
+    return () => clearInterval(timer);
+  }, [playing, locked, start, finish]);
+  return {
+    seconds,
+    seek,
+    playing: playing && !locked,
+    setPlaying,
+    timeline,
+    locked,
+  };
+}
+export function RouteReplay({
+  timeline,
+  paused,
+  compact,
+  ...props
+}: Props & { timeline: Schedule; paused?: boolean; compact?: boolean }) {
+  const replay = useReplay(timeline, paused);
+  const [segments] = useState(() => measure(timeline));
+  const route = props.route.map((o, i) => ({
+    ...o,
+    done: timeline[i + 1][1] <= replay.seconds,
+  }));
+  return (
+    <BusMap
+      {...props}
+      compact={compact}
+      bus={{ ...props.bus, trip: "Replay", status: "Simulation" }}
+      route={route}
+      demo={{
+        ...replay,
+        point: interpolate(replay.seconds, timeline, segments),
+      }}
+    />
   );
 }

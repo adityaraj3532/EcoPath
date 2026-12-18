@@ -524,11 +524,13 @@ export function Dashboard({
                       {filters}
                     </div>
                     <Network
+                      plan={paths.map((path, i) =>
+                        fleet[i].active ? schedule(path, base) : [],
+                      )}
+                      data={data}
+                      bus={selected}
+                      hover={hover}
                       paused={paused}
-                      set={setPaused}
-                      fleet={fleet}
-                      preview={preview}
-                      selected={hover >= 0 ? hover : selected}
                       pick={pick}
                     />
                     {selected >= 0 && (
