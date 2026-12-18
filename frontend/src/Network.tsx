@@ -1,8 +1,8 @@
+import { Streets } from "./Streets";
 import { useState } from "react";
-import { MapContainer, TileLayer, Polyline } from "react-leaflet";
+import { MapContainer, Polyline } from "react-leaflet";
 import type L from "leaflet";
 import { BusFront, School } from "lucide-react";
-import { offline } from "./dispatch";
 import type { Records } from "./records";
 import { roads, clock, type Plan } from "./planning";
 import {
@@ -82,7 +82,7 @@ export function Network(props: Props) {
 const noFollow = () => {};
 function FleetMap({ plan, data, hover = -1, paused, pick }: Props) {
   const [map, setMap] = useState<L.Map | null>(null);
-  const [failed, setFailed] = useState(offline);
+  const [failed, setFailed] = useState(false);
   const [fleet] = useState(() =>
     plan.flatMap((r, i) =>
       r.length <= 2
@@ -129,16 +129,7 @@ function FleetMap({ plan, data, hover = -1, paused, pick }: Props) {
             follow={false}
             stopFollow={noFollow}
           />
-          {!offline && (
-            <TileLayer
-              url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
-              attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-              eventHandlers={{
-                tileerror: () => setFailed(true),
-                tileload: () => setFailed(false),
-              }}
-            />
-          )}
+          <Streets onFallback={setFailed} />
           {fleet.map(({ i, paths }) =>
             paths.map(({ path, direct }, j) => (
               <Polyline
@@ -198,7 +189,7 @@ function FleetMap({ plan, data, hover = -1, paused, pick }: Props) {
         </div>
         <div className="trackBottom">
           <div className="trackChoice">
-            {failed ? "Street tiles unavailable. " : ""}
+            {failed ? "Showing saved roads only. " : ""}
             {direct ? "Dashed lines are estimates. " : ""}Select a bus to follow
             its route
           </div>

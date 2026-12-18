@@ -8,14 +8,14 @@ A hackathon demonstration of school pickup planning and carbon reduction in Noid
 
 ## Start on Windows
 
-For the offline presentation, use PowerShell in the repository root.
+For the street map demo, run these commands in PowerShell from the repository root. Keep the terminal open. The launcher uses Python’s standard library and opens a local browser tab with simulated dispatch.
 
 ```powershell
 git pull --ff-only origin main
-Start-Process .\EcoRoute.html
+python start_demo.py
 ```
 
-The standalone file includes the frontend, a road matrix, cached route geometry and a previously solved plan. Browser storage, downloads and local HTML access depend on device policy. No npm or Python needed. For the full solver run the following from the repository root with Python 3.12.
+The standalone file includes the frontend, a road matrix, cached route geometry and a previously solved plan. Browser storage, downloads and local HTML access depend on device policy. No npm or Python needed. Street maps need internet and a web origin. Opening EcoRoute.html directly uses saved road segments without requesting public tiles. If tiles are unavailable, the map shows only the saved Noida road segments. For the full solver run the following from the repository root with Python 3.12.
 
 ```powershell
 python -m venv .venv

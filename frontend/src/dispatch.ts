@@ -106,7 +106,8 @@ export type State = {
   key?: string;
   token?: string;
 };
-export const offline = location.protocol === "file:";
+export const offline = location.protocol === "file:" ||
+  new URLSearchParams(location.search).get("standalone") === "1";
 export const label = (i: number) => "Bus " + String(i + 1).padStart(2, "0");
 export type Action = {
   action: string;
