@@ -182,7 +182,7 @@ export function Manage({
       if (!fields.join(" ").toLowerCase().includes(query.toLowerCase().trim()))
         return null;
       return (
-        <button key={index} onClick={() => {setCurrent(!!live && viewDate === live.date); open(index)}} className="record">
+        <button key={index} onClick={() => {setEditDate(viewDate ?? ""); open(index)}} className="record">
           <b style={{ borderLeft: "4px solid " + (marked ? "#ef4444" : buses[bus].color) }}>
             {marked && <small className="absenceBadge">Absent</small>} {fields[0]}
           </b>
@@ -208,8 +208,8 @@ export function Manage({
   }
 
   const child = live?.pupils.find(row => row.id === p?.id);
-  const [current, setCurrent] = useState(false);
-  const date = current ? live?.date : live?.nextDate;
+  const [editDate, setEditDate] = useState("");
+  const date = live && (editDate >= live.date ? editDate : live.nextDate);
   const active = date === live?.date;
   const locked = active && live?.trips.some(t => t !== "Ready");
   const absent = child && live && date && absentOn(child, date, live.date);
@@ -466,12 +466,10 @@ export function Manage({
             {table === "pupils" && (
               <>
                 {p && !p.archived && (live && child ? <>
-                  {!live.cutoffClosed && <label>Pickup date
-                    <select value={date} onChange={e => setCurrent(e.target.value === live.date)}>
-                      <option value={live.nextDate}>Tomorrow · {live.nextDate}</option>
-                      <option value={live.date}>Today · {live.date}</option>
-                    </select>
-                  </label>}
+                  <label>Pickup date
+                    <input type="date" required min={live.date} value={date}
+                      onChange={e => setEditDate(e.target.value)} />
+                  </label>
                   <label>Attendance · {date}
                     <select key={date + String(absent)} name="attendance" disabled={locked}
                       defaultValue={absent ? "Absent" : "Present"}>

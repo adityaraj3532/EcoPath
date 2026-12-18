@@ -22,8 +22,7 @@ export type Child = Omit<Records["pupils"][number], "archived"> & {
   footprint?: number;
   /** Set while a parent has cancelled today's ride. */
   cancelled?: boolean;
-  absence_source?: "Admin";
-  absence_date?: string;
+  leaves?: Record<string, "Admin" | "Parent">;
   request?: {
     uid: string;
     stage: string;
@@ -115,7 +114,7 @@ export type State = {
 export function absentOn(p: Child, date: string, activeDate: string) {
   return date === activeDate
     ? !p.present || p.status === "Absent" || !!p.cancelled
-    : p.absence_date === date;
+    : !!p.leaves?.[date];
 }
 
 export const offline =
@@ -328,16 +327,17 @@ function advance(d: Drill) {
     p.status = "Waiting";
     delete p.cancelled;
     delete p.footprint;
-    if (p.absence_date === d.date) {
-      if (!p.absence_source) p.cancelled = true;
+    const source = p.leaves?.[d.date];
+    if (source) {
+      if (source === "Parent") p.cancelled = true;
       p.status = "Absent";
       p.events.push({
-        text: (p.absence_source ?? "Parent") + " reported absence for " + d.date,
+        text: source + " reported absence for " + d.date,
         at: Date.now(),
       });
     }
-    delete p.absence_source;
-    delete p.absence_date;
+    for (const date of Object.keys(p.leaves ?? {}))
+      if (date <= d.date) delete p.leaves![date];
   }
   replan(d, "10 PM schedule · " + d.date);
   const at = Date.now();
@@ -507,14 +507,10 @@ export async function dispatch(key: string, c?: Action): Promise<State> {
           d.published = false;
           replan(d, "attendance changed");
         } else {
-          if (c.pickup_date !== d.nextDate || d.cutoffClosed) throw Error("Invalid pickup date");
-          if (c.present) {
-            delete p.absence_date;
-            delete p.absence_source;
-          } else {
-            p.absence_date = d.nextDate;
-            p.absence_source = "Admin";
-          }
+          if (!c.pickup_date || c.pickup_date <= d.date) throw Error("Invalid pickup date");
+          p.leaves ??= {};
+          if (c.present) delete p.leaves[c.pickup_date];
+          else p.leaves[c.pickup_date] = "Admin";
         }
         const text = "Admin marked " + (c.present ? "present" : "absent") + " for " + c.pickup_date;
         log(p, text);
@@ -782,18 +778,14 @@ export async function dispatch(key: string, c?: Action): Promise<State> {
         log(child, c.status!);
         break;
       case "cancel": {
-        if (role !== "parent" || d.cutoffClosed || c.pickup_date !== d.nextDate)
+        const date = c.pickup_date;
+        if (role !== "parent" || !date || date <= d.date)
           throw Error("Changes close at 10 PM IST the night before pickup.");
         const p = d.pupils.find((p) => p.id === id)!;
-        delete p.absence_source;
-        if (c.status === "Absent") p.absence_date = d.nextDate;
-        else delete p.absence_date;
-        log(
-          p,
-          (p.absence_date
-            ? "Parent reported absence for "
-            : "Parent withdrew absence for ") + d.nextDate,
-        );
+        p.leaves ??= {};
+        if (c.status === "Absent") p.leaves[date] = "Parent";
+        else delete p.leaves[date];
+        log(p, (p.leaves[date] ? "Parent reported absence for " : "Parent withdrew absence for ") + date);
         d.audit.unshift({ child: id, text: p.events[0].text, at });
         break;
       }

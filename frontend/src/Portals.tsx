@@ -626,7 +626,11 @@ function rideStatus(c: Child) {
 }
 function Transport({ s, act }: { s: State; act: Act }) {
   const c = s.child;
-  const absent = s.cutoffClosed ? !c.present || c.status === "Absent" : c.absence_date === s.nextDate;
+  const [chosen, choose] = useState("");
+  const date = chosen >= s.nextDate ? chosen : s.nextDate;
+  const closed = date <= s.date;
+  const absent = absentOn(c, date, s.date);
+  const future = Object.keys(c.leaves ?? {}).sort();
   const parent = s.role === "parent";
 
   return (
@@ -653,7 +657,17 @@ function Transport({ s, act }: { s: State; act: Act }) {
       </div>
       {parent && (
         <div className="grid gap-2">
-          <b>Tomorrow’s pickup · {s.nextDate}</b>
+          <b>Plan leave · {date === s.nextDate ? "Tomorrow" : date}</b>
+          <label>Pickup date
+            <input type="date" min={s.nextDate} value={date}
+              onChange={e => choose(e.target.value)} />
+          </label>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={() => choose("")}>Tomorrow</button>
+            {future.length > 0 && <b>Upcoming leave</b>}
+            {future.map(day => <button key={day} className="underline" type="button"
+              onClick={() => choose(day)}>{day}</button>)}
+          </div>
           {offline && (
             <small>
               Local demo only. Keep this tab open through the cutoff.
@@ -665,22 +679,22 @@ function Transport({ s, act }: { s: State; act: Act }) {
               : "Ride included by default. No confirmation needed."}
           </p>
           <p>
-            {s.cutoffClosed
+            {closed
               ? "Changes closed at 10 PM IST. Contact the college for late changes."
               : "Report an absence before 10 PM IST. Bus numbers and times update automatically after the cutoff."}
           </p>
-          {!s.cutoffClosed && (
+          {!closed && (
             <div className="confirm">
               <button
                 onClick={() =>
                   act({
                     action: "cancel",
-                    pickup_date: s.nextDate,
+                    pickup_date: date,
                     status: absent ? "Waiting" : "Absent",
                   })
                 }
               >
-                {absent ? "Undo absence" : "Mark absent tomorrow"}
+                {absent ? "Undo absence" : date === s.nextDate ? "Mark absent tomorrow" : "Mark absent · " + date}
               </button>
             </div>
           )}
@@ -1252,7 +1266,7 @@ export function Portals({ data, save, manage, scope, studentsOnly, records }: Pr
   const [chosenDate, showDate] = useState("");
   const dispatchSession = useSession(key);
   const attendanceState = dispatchSession.state;
-  const viewDate = attendanceState && (chosenDate === attendanceState.date ? attendanceState.date : attendanceState.nextDate);
+  const viewDate = attendanceState && (chosenDate >= attendanceState.date ? chosenDate : attendanceState.nextDate);
   const session = { ...dispatchSession, viewDate, showDate };
   const { state: s, act, error, warn, busy } = session;
   const [childId, select] = useState(0),
@@ -1492,7 +1506,7 @@ export function Portals({ data, save, manage, scope, studentsOnly, records }: Pr
     const datedAbsences = s.pupils.filter(p => absentOn(p, viewDate!, s.date));
     const reports = s.pupils.flatMap(p => [
       ...(p.cancelled ? [{p, date:s.date}] : []),
-      ...(p.absence_date === s.nextDate && !p.absence_source ? [{p, date:s.nextDate}] : []),
+      ...Object.entries(p.leaves ?? {}).filter(([,source]) => source === "Parent").map(([date]) => ({p, date})),
     ]);
     const requests = s.pupils.filter((p) => p.request?.origin === "parent");
     const stopName = (id: number) =>
@@ -1505,8 +1519,11 @@ export function Portals({ data, save, manage, scope, studentsOnly, records }: Pr
           <section className="panel p-5 min-w-0">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <strong aria-live="polite">Absent students · {datedAbsences.length}</strong>
+              <input type="date" aria-label="Attendance calendar" min={s.date}
+                value={viewDate} onChange={e => showDate(e.target.value)} />
               <select aria-label="Attendance date" value={viewDate}
                 onChange={e => showDate(e.target.value)}>
+                {viewDate && viewDate > s.nextDate && <option value={viewDate}>{viewDate}</option>}
                 <option value={s.nextDate}>Tomorrow · {s.nextDate}</option>
                 {s.date !== s.nextDate && <option value={s.date}>Today · {s.date}</option>}
               </select>
@@ -1520,7 +1537,7 @@ export function Portals({ data, save, manage, scope, studentsOnly, records }: Pr
                   </b>
                   <p>
                     {p.grade} · {stopName(p.stop)} ·{" "}
-                    {(viewDate === s.date ? p.cancelled : !p.absence_source) ? "Parent report" : "Absent"}
+                    {(viewDate === s.date ? p.cancelled : p.leaves?.[viewDate!] === "Parent") ? "Parent report" : "Absent"}
                   </p>
                 </div>
               ))}
@@ -1533,7 +1550,7 @@ export function Portals({ data, save, manage, scope, studentsOnly, records }: Pr
               {reports.map(({p,date}) => (
                 <div className="py-2" key={p.id + date}>
                   <b>{p.name} · {reg(p.id)}</b>
-                  <p>Absence recorded · {date} · {stopName(p.stop)}</p>
+                  <button type="button" className="underline" onClick={() => showDate(date)}>Absence recorded · {date} · {stopName(p.stop)}</button>
                 </div>
               ))}
               {requests.map((p) => (

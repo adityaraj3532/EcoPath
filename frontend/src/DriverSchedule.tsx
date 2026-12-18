@@ -71,7 +71,7 @@ function dutiesFor(
     stops: live?.stops ?? data.stops,
     pupils: live
       ? live.pupils
-          .filter((p) => p.absence_date !== date)
+          .filter((p) => !p.leaves?.[date])
           .map((p) => ({ ...p, archived: false }))
       : data.pupils,
   };

@@ -115,7 +115,26 @@ def tomorrow():
     return (now_ist().date() + timedelta(days=1)).isoformat()
 
 
+def change_leave(p, day, source):
+    try:
+        parsed = datetime.strptime(day, "%Y-%m-%d").date()
+    except ValueError:
+        raise HTTPException(409, "Choose a valid pickup date.")
+    require(parsed.isoformat() == day and day > service_day(),
+            "Changes close at 10 PM IST the night before pickup.")
+    leaves = p.setdefault("leaves", {})
+    if source:
+        leaves[day] = source
+    else:
+        leaves.pop(day, None)
+
+
 def advance(d):
+    # Carry forward single-day reports from older dispatch sessions.
+    for p in d["pupils"].values():
+        legacy = p.pop("absence_date", None)
+        if legacy:
+            p.setdefault("leaves", {})[legacy] = p.pop("absence_source", "Parent")
     day = service_day()
     if d["date"] >= day:
         return
@@ -128,8 +147,10 @@ def advance(d):
         p.update(present=True, status="Waiting", events=[])
         for field in ("near", "cancelled", "footprint"):
             p.pop(field, None)
-        source = p.pop("absence_source", "Parent")
-        if p.pop("absence_date", None) == day:
+        leaves = p.get("leaves", {})
+        source = leaves.get(day)
+        p["leaves"] = {date: origin for date, origin in leaves.items() if date > day}
+        if source:
             p.update(status="Absent")
             if source == "Parent":
                 p["cancelled"] = True
@@ -740,29 +761,18 @@ def act(cmd: Command, x_dispatch: str = Header(), school: dict | None = Depends(
                 d["version"] += 1
                 replan(d, "attendance changed")
             else:
-                require(cmd.pickup_date == tomorrow() and now_ist().hour < 22)
-                if cmd.present:
-                    p.pop("absence_date", None)
-                    p.pop("absence_source", None)
-                else:
-                    p.update(absence_date=cmd.pickup_date, absence_source="Admin")
+                change_leave(p, cmd.pickup_date, None if cmd.present else "Admin")
             text = f"Admin marked {'present' if cmd.present else 'absent'} for {cmd.pickup_date}"
             log(p, text)
             d["audit"].insert(0, dict(child=cmd.id, text=text, at=int(time()*1000)))
         if a == "cancel":
-            now = now_ist()
-            require(now.hour < 22 and cmd.pickup_date == (now.date() + timedelta(days=1)).isoformat(),
-                    "Changes close at 10 PM IST the night before pickup.")
             require(cmd.status in ("Absent", "Waiting"))
             p = people[i]
-            p.pop("absence_source", None)
-            if cmd.status == "Absent":
-                p["absence_date"] = cmd.pickup_date
-                text = f"Parent reported absence for {cmd.pickup_date}"
-            else:
-                require(p.get("absence_date") == cmd.pickup_date)
-                p.pop("absence_date")
-                text = f"Parent withdrew absence for {cmd.pickup_date}"
+            if cmd.status == "Waiting":
+                require(cmd.pickup_date in p.get("leaves", {}))
+            change_leave(p, cmd.pickup_date, "Parent" if cmd.status == "Absent" else None)
+            verb = "reported" if cmd.status == "Absent" else "withdrew"
+            text = f"Parent {verb} absence for {cmd.pickup_date}"
             log(p, text)
             d["audit"].insert(0, dict(child=i, text=text, at=int(time()*1000)))
         if a == "busstatus":

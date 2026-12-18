@@ -187,23 +187,28 @@ def test_bus_status_stops_and_parent_cancel(monkeypatch):
     def report(status):
         return post(parent, "cancel", status=status, pickup_date="2026-12-19")
     assert post(parent, "cancel", status="Absent", pickup_date="2026-12-18").status_code == 409
+    assert post(parent, "cancel", status="Absent", pickup_date="2026-02-30").status_code == 409
+    assert post(parent, "cancel", status="Absent", pickup_date="2026-12-21").status_code == 200
     assert report("Absent").status_code == 200
     assert read(parent).json()["child"]["status"] == "Waiting"
     assert report("Waiting").status_code == 200
     assert report("Absent").status_code == 200
     admin = read(key).json()
-    assert admin["pupils"][0]["absence_date"] == "2026-12-19"
+    assert admin["pupils"][0]["leaves"]["2026-12-19"] == "Parent"
     fields = dict(id=1, pickup_date="2026-12-19", version=admin["version"])
     assert post(parent, "attendance", present=True, **fields).status_code == 403
     assert post(key, "attendance", present=True, **fields).status_code == 200
-    assert "absence_date" not in read(parent).json()["child"]
+    assert "2026-12-19" not in read(parent).json()["child"]["leaves"]
     assert post(key, "attendance", present=False, **fields).status_code == 200
-    assert read(parent).json()["child"]["absence_source"] == "Admin"
+    assert read(parent).json()["child"]["leaves"]["2026-12-19"] == "Admin"
     assert report("Waiting").status_code == 200
     assert report("Absent").status_code == 200
     now = now.replace(hour=22, minute=0)
     dispatch.nightly_tick()
     assert report("Waiting").status_code == 409
+    assert read(parent).json()["child"]["leaves"] == {"2026-12-21": "Parent"}
+    assert post(parent, "cancel", status="Absent", pickup_date="2026-12-22").status_code == 200
+    assert post(parent, "cancel", status="Waiting", pickup_date="2026-12-22").status_code == 200
     assert read(parent).json()["child"]["status"] == "Absent"
     admin = read(key).json()
     assert admin["published"] and admin["fleet"][0]["riders"] == 1
