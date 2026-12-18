@@ -157,7 +157,7 @@ type Drill = State & {
 };
 let drill: Drill | undefined;
 /** Daily plans keep each pickup within this many minutes of its usual time. */
-export const WINDOW = 10;
+export const WINDOW = 15;
 // Offline twin of the server's automatic re-plan: fewest buses for the
 // students still riding, pickups near their usual time.
 function replan(d: Drill, reason: string) {

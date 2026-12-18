@@ -47,7 +47,7 @@ export function orders(data: Records, s: Scenario) {
 export function load(path: number[], s: Scenario) {
   return path.reduce((sum, n) => sum + (s.demand[n - 1] || 0), 0);
 }
-/** Minutes a pickup may move from its usual time (daily plans use 10). */
+/** Minutes a pickup may move from its usual time (daily plans use 15). */
 export const span = (s: Scenario) =>
   (s as Scenario & { window?: number }).window ?? 25;
 function travel(a: number, b: number, s: Scenario) {
