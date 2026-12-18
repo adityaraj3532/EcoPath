@@ -154,7 +154,7 @@ def log(p, message):
 
 
 # Daily plans keep each pickup within this many minutes of its usual time.
-WINDOW = 10
+WINDOW = 15
 PER_BUS = 15000
 
 
@@ -204,7 +204,7 @@ def replan(d, reason):
         times.append(60 * h + m)
     plan = None
     # Keep pickups near their usual time; widen only if no plan fits.
-    for window in (WINDOW, 15, 25):
+    for window in (WINDOW, 25):
         try:
             plan = solve(
                 Scenario(

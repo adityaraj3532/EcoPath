@@ -185,7 +185,7 @@ def test_bus_status_stops_and_parent_cancel():
     # Restoring re-plans too and keeps the pickup near its usual time.
     assert post(parent, "cancel", status="Waiting").status_code == 200
     admin = read(key).json()
-    assert admin["published"] and admin["stops"][0]["time"] <= "07:40"
+    assert admin["published"] and "07:15" <= admin["stops"][0]["time"] <= "07:45"
 
     # Driver marks stops; only while the trip is active.
     assert post(driver, "stopdone", stop=0, status="Completed").status_code == 409

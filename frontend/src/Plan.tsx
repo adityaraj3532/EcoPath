@@ -288,7 +288,7 @@ export function Planner({
   function applyPlan() {
     if (
       !valid ||
-      // Plans may have widened the pickup window when 10 minutes did not fit.
+      // Plans may have widened the pickup window when 15 minutes did not fit.
       check(valid.plan, { ...s, window: 25 } as typeof s) ||
       !confirm(
         "Replace assigned buses and planned pickup times with this schedule?" +
@@ -332,6 +332,10 @@ export function Planner({
     setTomorrow(next);
   };
   const latest = useRef(0);
+  // Every plan found for the same riders and times, whatever buses were
+  // available. A plan that parks a bus is still valid when that bus is back,
+  // so with more buses the result can never save less fuel than with fewer.
+  const found = useRef(new Map<string, Plan[]>());
   async function run() {
     const ticket = ++latest.current;
     W(true);
@@ -343,9 +347,12 @@ export function Planner({
       if (!people) throw Error("No students need pickup.");
       if (people > s.seats.reduce((a, n) => a + n, 0))
         throw Error("Insufficient seats for " + people + " riders.");
-      // One bus is worth perBus metres of driving.
+      // Compare plans by diesel, the figure the page reports; one bus is
+      // worth perBus metres of driving at the fleet's average mileage.
+      const mileage =
+        data.buses.reduce((a, b) => a + b.mileage, 0) / data.buses.length;
       const score = (p: Plan) =>
-        summary(p, data).km + (perBus / 1000) * used(p);
+        summary(p, data).fuel + (perBus / 1000 / mileage) * used(p);
       async function solve(sc: Parameters<typeof leanWithin>[0]) {
         let plan: Plan | undefined,
           source = "OR-Tools · new solve";
@@ -388,6 +395,17 @@ export function Planner({
         }
         const problem = check(plan, sc);
         if (problem) throw Error(problem);
+        const memo = JSON.stringify({ ...sc, seats: null });
+        const known = found.current.get(memo) ?? [];
+        known.push(plan);
+        found.current.set(memo, known);
+        const better = known
+          .filter((p) => !check(p, sc))
+          .sort((a, b) => score(a) - score(b))[0];
+        if (score(better) < score(plan)) {
+          plan = better;
+          source += " · best plan found so far";
+        }
         const w = span(sc);
         if (w > WINDOW)
           source += " · pickups within " + w + " min (" + WINDOW + " min did not fit)";
@@ -440,6 +458,29 @@ export function Planner({
       if (ticket !== latest.current) return;
       R({ plan: chosen, source, key, combined });
       A(false);
+      W(false);
+      // A plan that parks one more bus is also valid here. Try each in the
+      // background, so a plan for fewer buses can never beat this one.
+      const spare = raw.seats
+        .map((n, i) => (n ? i : -1))
+        .filter((i) => i >= 0);
+      for (const i of spare) {
+        await new Promise((ok) => setTimeout(ok, 50));
+        if (ticket !== latest.current) return;
+        const seats = raw.seats.map((n, j) => (j === i ? 0 : n));
+        if (people > seats.reduce((a, n) => a + n, 0)) continue;
+        const tried = await solve({ ...raw, seats }).catch(() => undefined);
+        if (!tried || check(tried.plan, raw) || score(tried.plan) >= score(chosen))
+          continue;
+        if (ticket !== latest.current) return;
+        chosen = tried.plan;
+        R({
+          plan: chosen,
+          source: tried.source.split(" · ")[0] + " · best of every bus parked in turn",
+          key,
+          combined: false,
+        });
+      }
     } catch (e) {
       if (ticket !== latest.current) return;
       R(undefined);
@@ -630,7 +671,7 @@ export function Planner({
           ? "Original sequence"
           : absent.length
             ? "Today only · " + absent.length + " absent · pickups within " + WINDOW + " min of usual · compared with the usual day"
-            : "Review before applying · compared with the usual day"}{" "}
+            : "Review before applying · pickups within " + WINDOW + " min of usual · compared with the usual day"}{" "}
         · School round trip by 08:15 · 2 min per stop · Pickup flexibility ±25
         min · Traffic {traffic}× · Estimated bus emissions only
       </p>
