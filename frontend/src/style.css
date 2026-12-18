@@ -148,3 +148,448 @@ button {
 .action {
   @apply bg-emerald-700 text-white flex gap-2 items-center py-3 px-4 rounded-xl hover:bg-emerald-800 transition;
 }
+.dash {
+  background:
+    radial-gradient(ellipse at right top, #dff4eb, transparent 52%), #f5f7f4;
+  color: #122f2a;
+}
+.dash nav {
+  background:
+    radial-gradient(ellipse at bottom left, #18664e, transparent 50%), #082e28;
+  gap: 8px;
+}
+.dash nav > b svg {
+  background: #c4f778;
+  stroke: #143c28;
+  width: 36px;
+  height: 36px;
+  padding: 7px;
+  border-radius: 14px 14px 14px 4px;
+}
+.dash nav button {
+  transition:
+    background 0.25s,
+    color 0.25s,
+    transform 0.25s;
+}
+.dash nav button:hover {
+  transform: translateX(4px);
+  color: white;
+}
+.dash nav button.active {
+  background: #c4f778;
+  color: #103721;
+  box-shadow: 0 6px 30px #84f88318;
+}
+.dash header {
+  margin-bottom: 18px;
+  font-size: 15px;
+}
+.dash header > svg {
+  color: #067759;
+}
+.banner {
+  isolation: isolate;
+  position: relative;
+  background: #d9f5e8;
+  border-radius: 23px;
+  overflow: hidden;
+  min-height: 174px;
+  display: flex;
+  align-items: center;
+}
+.journey {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  height: 100%;
+  width: auto;
+  max-width: none;
+  z-index: -1;
+  mask-image: linear-gradient(90deg, transparent, #000 42%);
+}
+.headline {
+  padding: 24px 30px;
+}
+.headline > span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #24634f;
+  font-weight: 750;
+}
+.headline h2 {
+  font-size: clamp(28px, 2.65vw, 44px);
+  letter-spacing: -0.055em;
+  font-weight: 850;
+  line-height: 1.2;
+  margin: 6px 0 16px;
+}
+.headline button {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  background: #0a4236;
+  color: #fff;
+  padding: 10px 17px;
+  font-weight: 700;
+  border-radius: 12px;
+  box-shadow: 0 4px 12px #184b3822;
+}
+.headline button:hover {
+  background: #087352;
+  box-shadow: 0 6px 16px #184b3840;
+  transform: translateY(-2px);
+}
+.pageTitle .headline {
+  padding: 0;
+}
+.pageTitle h2 {
+  margin-bottom: 0;
+}
+.lane {
+  animation: lane 1.15s linear infinite;
+}
+.hub {
+  animation: spin 1s linear infinite;
+}
+.coach {
+  animation: drive 8s ease-in-out infinite alternate;
+}
+@keyframes drive {
+  0% {
+    transform: translate(-58px, -2px);
+  }
+  50% {
+    transform: translate(0, 0);
+  }
+  100% {
+    transform: translate(69px, -2px);
+  }
+}
+@keyframes lane {
+  to {
+    stroke-dashoffset: 40;
+  }
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+button,
+select,
+.field,
+button svg,
+.routeLine,
+.panel,
+.metrics span,
+.record b {
+  transition:
+    transform 0.28s,
+    box-shadow 0.28s,
+    background-color 0.28s,
+    border-color 0.28s,
+    opacity 0.28s,
+    color 0.28s;
+}
+button:active {
+  scale: 0.97;
+}
+button:focus-visible,
+select:focus-visible {
+  outline: 3px solid #2ab08c;
+  outline-offset: 2px;
+}
+button:hover .lucide-arrow-up-right {
+  transform: translate(3px, -3px);
+}
+.panel {
+  border-radius: 20px;
+  box-shadow: 0 5px 16px #113f3106;
+  border-color: #e0e8e3;
+}
+.panel:hover {
+  box-shadow: 0 10px 30px #13392e10;
+}
+.metrics button {
+  position: relative;
+  overflow: hidden;
+  animation: rise 0.55s backwards;
+  background: linear-gradient(
+    125deg,
+    white 36%,
+    color-mix(in srgb, var(--tone) 7%, white)
+  );
+  padding: 16px 18px;
+}
+.metrics button:after {
+  content: "";
+  position: absolute;
+  right: -35px;
+  bottom: -45px;
+  width: 100px;
+  height: 100px;
+  border: 1px solid var(--tone);
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 8px white,
+    0 0 0 9px var(--tone),
+    0 0 0 17px white,
+    0 0 0 18px var(--tone);
+  opacity: 0.14;
+  transition: transform 0.55s;
+}
+.metrics button:hover:after {
+  transform: scale(1.45);
+}
+.metrics button:hover {
+  border-color: var(--tone);
+  box-shadow: 0 12px 28px color-mix(in srgb, var(--tone) 15%, transparent);
+}
+.metrics button:hover span {
+  transform: rotate(-10deg) scale(1.12);
+}
+.metrics b {
+  font-weight: 850;
+  letter-spacing: -0.045em;
+  font-size: 32px;
+  line-height: 1.1;
+}
+.metrics p {
+  position: relative;
+  z-index: 1;
+  font-size: 12px;
+}
+.metrics button:nth-child(2) {
+  animation-delay: 0.07s;
+}
+.metrics button:nth-child(3) {
+  animation-delay: 0.14s;
+}
+.metrics button:nth-child(4) {
+  animation-delay: 0.21s;
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(20px) scale(0.96);
+  }
+}
+.fleetrows button:hover,
+.fleetrows button[data-lit="true"],
+.fleetrows button[aria-pressed="true"] {
+  background: #e6f7ee;
+  transform: translateX(3px);
+}
+.fleetrows button > span:nth-last-child(1) {
+  transition: transform 0.3s;
+}
+.fleetrows button:hover > span:last-child {
+  transform: scaleY(1.45);
+}
+.maptitle:before {
+  content: "";
+  display: inline-block;
+  background: #0bab73;
+  width: 9px;
+  height: 9px;
+  margin: 0 10px 2px 2px;
+  border-radius: 50%;
+  animation: pulse 2s infinite;
+}
+@keyframes pulse {
+  from {
+    box-shadow: 0 0 0 0 #10b98166;
+  }
+  to {
+    box-shadow: 0 0 0 10px transparent;
+  }
+}
+.beacon {
+  animation: wave 2.2s ease-out infinite;
+  pointer-events: none;
+}
+@keyframes wave {
+  to {
+    r: 35;
+    opacity: 0;
+  }
+}
+.leaflet-container button:hover {
+  background: #103e34;
+  color: white;
+  transform: scale(1.12);
+}
+.record:hover b {
+  transform: translateX(5px);
+}
+.record:hover svg {
+  transform: rotate(-16deg) scale(1.22);
+}
+.manage dialog[open] {
+  animation: rise 0.3s;
+}
+.field:focus-within {
+  box-shadow: 0 0 0 4px #08876516;
+  transform: translateY(-2px);
+}
+#root > main {
+  background:
+    radial-gradient(circle at 0 100%, #dcf7ec, transparent 48%), #f9fbf8;
+}
+#root > main form {
+  border-radius: 26px;
+  padding: 28px;
+  background: #ffffffdb;
+  box-shadow: 0 20px 70px #06473710;
+  border: 1px solid white;
+}
+#root > main section > div:nth-child(2) {
+  max-width: 448px;
+  padding: 30px 0;
+}
+.primary:hover {
+  box-shadow: 0 6px 20px #12513f2b;
+}
+.primary:hover svg {
+  transform: translateX(5px);
+}
+#root > main aside > svg {
+  transition: scale 1s;
+}
+#root > main aside:hover > svg {
+  scale: 1.045;
+}
+@media (min-width: 1024px) {
+  .dash nav {
+    border-radius: 0 24px 24px 0;
+    flex-shrink: 0;
+  }
+  .dash nav:before {
+    content: "";
+    pointer-events: none;
+    position: absolute;
+    bottom: 90px;
+    left: 0;
+    right: 0;
+    height: 185px;
+    background: repeating-radial-gradient(
+      ellipse at -20% 100%,
+      transparent 0 12px,
+      #b5f38c38 13px,
+      transparent 14px
+    );
+    mask-image: linear-gradient(transparent, black 70%, transparent);
+  }
+}
+@media (max-width: 1023px) {
+  .dash nav {
+    padding: 10px;
+  }
+  .dash nav button {
+    padding: 10px;
+  }
+  .dash nav > b {
+    font-size: 18px;
+  }
+  .dash nav button:last-child {
+    margin: 0;
+  }
+}
+@media (max-width: 800px) {
+  .journey {
+    height: 83%;
+  }
+  .metrics button {
+    padding: 13px;
+  }
+  .metrics b {
+    font-size: 25px;
+  }
+  .metrics button:after {
+    display: none;
+  }
+  .headline {
+    padding: 18px;
+  }
+  .metrics {
+    gap: 10px;
+  }
+  .metrics button > div {
+    font-size: 12px;
+  }
+}
+@media (max-width: 640px) {
+  .banner {
+    min-height: 240px;
+    align-items: flex-start;
+    background: linear-gradient(#dcf7ed, #97e3db);
+  }
+  .journey {
+    width: 100%;
+    height: auto;
+    mask-image: linear-gradient(transparent, #000 23%);
+  }
+  .headline h2 {
+    margin-bottom: 10px;
+  }
+  .dash header {
+    font-size: 13px;
+  }
+  .dash strong {
+    font-size: 15px;
+  }
+  .dash select {
+    max-width: 110px;
+  }
+  .metrics span {
+    padding: 5px;
+  }
+  #root > main section {
+    padding: 10px;
+  }
+  #root > main form {
+    padding: 18px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+.dash[data-paused="true"] .journey *,
+.dash[data-paused="true"] .maptitle::before {
+  animation-play-state: paused;
+}
+.leaflet-container {
+  background-image:
+    repeating-linear-gradient(72deg, transparent 0 24px, #fff9 25px 26px),
+    repeating-linear-gradient(-18deg, transparent 0 32px, #fff9 33px 34px) !important;
+}
+@media (max-width: 640px) {
+  .dash .leaflet-container {
+    height: 235px !important;
+  }
+  .banner {
+    min-height: max(240px, calc(115px + 28vw));
+  }
+  .dash header {
+    gap: 5px;
+  }
+  .dash header span:first-of-type {
+    padding-inline: 7px;
+    white-space: nowrap;
+  }
+}
+@media (min-width: 641px) and (max-width: 1100px) {
+  .banner .journey {
+    width: 72%;
+    height: auto;
+  }
+  .headline {
+    padding-left: 18px;
+  }
+}

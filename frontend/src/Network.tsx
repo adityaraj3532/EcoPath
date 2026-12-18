@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import {
   Pause,
   Play,
@@ -60,16 +60,19 @@ function Controls({ paused, toggle }: { paused: boolean; toggle: () => void }) {
 }
 export function Network({
   fleet,
+  paused,
+  set,
+  preview,
   selected,
   pick,
 }: {
+  preview: (i: number) => void;
+  paused: boolean;
+  set: (p: boolean) => void;
   fleet: import("./records").Records["buses"];
   selected: number;
   pick: (i: number) => void;
 }) {
-  const [paused, set] = useState(
-    matchMedia("(prefers-reduced-motion: reduce)").matches,
-  );
   return (
     <MapContainer
       crs={CRS.Simple}
@@ -144,7 +147,11 @@ export function Network({
         {fleet.map(
           (b, i) =>
             b.active && (
-              <g key={i} opacity={selected < 0 || selected === i ? 1 : 0.16}>
+              <g
+                key={i}
+                className="routeLine"
+                opacity={selected < 0 || selected === i ? 1 : 0.16}
+              >
                 <text
                   x={[165, 490, 740, 756, 640, 307, 137, 109][i]}
                   y={[46, 80, 55, 220, 325, 340, 290, 142][i]}
@@ -158,7 +165,7 @@ export function Network({
                 <path
                   d={b.path}
                   stroke={b.color}
-                  strokeWidth="5.5"
+                  strokeWidth={selected === i ? 9 : 5.5}
                   strokeLinejoin="round"
                   fill="none"
                 />
@@ -172,6 +179,8 @@ export function Network({
                     pointerEvents: "all",
                     cursor: "pointer",
                   }}
+                  onMouseEnter={() => preview(i)}
+                  onMouseLeave={() => preview(-1)}
                   onClick={() => pick(i)}
                 >
                   <circle
@@ -179,6 +188,16 @@ export function Network({
                     fill={b.color}
                     stroke="white"
                     strokeWidth="4"
+                  />
+                  <circle
+                    r="21"
+                    className="beacon"
+                    fill="none"
+                    stroke={b.color}
+                    strokeWidth="2"
+                    style={{
+                      animationPlayState: paused ? "paused" : "running",
+                    }}
                   />
                   <BusFront x="-11" y="-11" size={22} color="white" />
                 </g>

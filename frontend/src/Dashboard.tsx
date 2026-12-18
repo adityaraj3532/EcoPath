@@ -1,5 +1,8 @@
+import { Count, Journey } from "./Journey";
 import { useState } from "react";
 import {
+  Pause,
+  Play,
   Leaf,
   LayoutDashboard,
   Users,
@@ -42,6 +45,10 @@ const icons = [
   SlidersHorizontal,
 ];
 export function Dashboard({ exit }: { exit: () => void }) {
+  const [paused, setPaused] = useState(
+    matchMedia("(prefers-reduced-motion: reduce)").matches,
+  );
+  const [hover, preview] = useState(-1);
   const [page, go] = useState(0),
     [selected, pick] = useState(-1),
     [metric, change] = useState("Distance (km)"),
@@ -101,7 +108,10 @@ export function Dashboard({ exit }: { exit: () => void }) {
     </select>
   );
   return (
-    <div className="dash min-h-screen lg:flex bg-[#f4f7f6] text-sm">
+    <div
+      data-paused={paused}
+      className="dash min-h-screen lg:flex bg-[#f4f7f6] text-sm"
+    >
       <nav className="bg-[#0a342d] text-white p-4 lg:w-56 lg:h-screen sticky top-0 z-[1100] flex lg:flex-col gap-3 items-center lg:items-stretch overflow-auto">
         <b className="flex gap-2 items-center text-2xl tracking-tight lg:my-5 px-2">
           <Leaf color="#96ecc0" />
@@ -113,7 +123,12 @@ export function Dashboard({ exit }: { exit: () => void }) {
             <button
               key={name}
               className={page === i ? "active" : ""}
-              onClick={() => go(i)}
+              onClick={() => {
+                preview(-1);
+                go(i);
+                window.scrollTo(0, 0);
+              }}
+              aria-current={page === i ? "page" : undefined}
             >
               <Icon size={18} />
               {name}
@@ -132,26 +147,41 @@ export function Dashboard({ exit }: { exit: () => void }) {
           <span className="ml-auto bg-amber-100 text-amber-900 rounded-full px-3 py-1 text-xs">
             Synthetic demo
           </span>
+          <button
+            title={paused ? "Resume animations" : "Pause animations"}
+            aria-label={paused ? "Resume animations" : "Pause animations"}
+            className="rounded-full bg-white p-2 shadow-sm hover:bg-emerald-100"
+            onClick={() => setPaused(!paused)}
+          >
+            {paused ? <Play size={16} /> : <Pause size={16} />}
+          </button>
           <span className="hidden sm:block bg-emerald-100 p-2 rounded-full">
             GA
           </span>
         </header>
         <article key={page} className="grid gap-5">
-          <div className="flex flex-wrap gap-3 items-center justify-between">
-            <h2 className="text-3xl font-extrabold tracking-tight">
-              {page ? tabs[page] : "Transport overview"}
-            </h2>
-            <span className="flex items-center gap-2">
-              <CloudSun color="#d8911b" />
-              Morning pickup · Noida
-            </span>
+          <div className={page ? "pageTitle" : "banner"}>
+            {!page && <Journey />}
+            <div className="headline">
+              <span>
+                <CloudSun size={18} />
+                Morning pickup · Noida
+              </span>
+              <h2>{page ? tabs[page] : "Transport overview"}</h2>
+              {!page && (
+                <button onClick={() => go(3)}>
+                  Explore routes <ArrowUpRight size={17} />
+                </button>
+              )}
+            </div>
           </div>
           {warning && <p role="alert">{warning}</p>}
           {!page && (
-            <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
+            <div className="metrics grid grid-cols-2 md:grid-cols-4 gap-4">
               {cards.map((c) => (
                 <button
                   key={c.name}
+                  style={{ "--tone": c.color } as React.CSSProperties}
                   className="panel p-4 text-left hover:-translate-y-1 transition"
                   onClick={() => go(c.to)}
                 >
@@ -168,7 +198,9 @@ export function Dashboard({ exit }: { exit: () => void }) {
                       size={16}
                     />
                   </div>
-                  <b className="block text-2xl md:text-3xl my-2">{c.value}</b>
+                  <b className="block text-2xl md:text-3xl my-2">
+                    <Count value={c.value} />
+                  </b>
                   <p>{c.sub}</p>
                 </button>
               ))}
@@ -177,16 +209,24 @@ export function Dashboard({ exit }: { exit: () => void }) {
           {[0, 2, 3].includes(page) && (
             <div
               className={
-                "grid gap-5 " + (!page ? "xl:grid-cols-[1.85fr_1fr]" : "")
+                "grid gap-5 " +
+                (!page ? "lg:grid-cols-[1.85fr_minmax(285px,1fr)]" : "")
               }
             >
               {page !== 2 && (
                 <section className="panel overflow-hidden">
                   <div className="row">
-                    <strong>Route playback</strong>
+                    <strong className="maptitle">Route playback</strong>
                     {filters}
                   </div>
-                  <Network fleet={fleet} selected={selected} pick={pick} />
+                  <Network
+                    paused={paused}
+                    set={setPaused}
+                    fleet={fleet}
+                    preview={preview}
+                    selected={hover >= 0 ? hover : selected}
+                    pick={pick}
+                  />
                   {selected >= 0 && (
                     <div className="row">
                       {fleet[selected].area} · {fleet[selected].km} km ·{" "}
@@ -205,11 +245,20 @@ export function Dashboard({ exit }: { exit: () => void }) {
                       : "No service"}
                   </b>
                 </div>
-                <div className="px-4 pb-3">
+                <div className="fleetrows px-4 pb-3">
                   {fleet.map((b, i) => (
                     <button
                       key={i}
+                      onMouseEnter={() => {
+                        if (b.active) preview(i);
+                      }}
+                      onMouseLeave={() => preview(-1)}
+                      onFocus={() => preview(i)}
+                      onBlur={() => preview(-1)}
+                      aria-pressed={selected === i}
+                      data-lit={hover === i}
                       onClick={() => {
+                        preview(-1);
                         pick(selected === i ? -1 : i);
                         if (page === 2) go(3);
                       }}
@@ -254,7 +303,7 @@ export function Dashboard({ exit }: { exit: () => void }) {
             />
           )}
           {[0, 4, 5].includes(page) && (
-            <div className="grid xl:grid-cols-[1.85fr_1fr] gap-5">
+            <div className="grid lg:grid-cols-[1.85fr_minmax(285px,1fr)] gap-5">
               <section className="panel">
                 <div className="row flex-wrap">
                   <strong>Route comparison</strong>
