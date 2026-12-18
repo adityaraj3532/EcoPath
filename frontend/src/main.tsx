@@ -1,3 +1,11 @@
+import {
+  GraduationCap,
+  Users,
+  School,
+  BusFront,
+  ArrowLeft,
+} from "lucide-react";
+import { dispatch, offline, offlinePortal, type Role } from "./dispatch";
 import { Family } from "./Portals";
 import { initial, validate, type Admin, type Records } from "./records";
 import { Rides } from "./Sharing";
@@ -29,11 +37,24 @@ async function api(path: string, token?: string) {
     );
   return response.json();
 }
+const roles = [
+  ["student", "Student", GraduationCap, "#a9baff"],
+  ["parent", "Parent", Users, "#ffb489"],
+  ["admin", "Admin", School, "#a7edbc"],
+  ["driver", "Driver", BusFront, "#f9d76a"],
+] as const;
 function App() {
+  const [role, choose] = useState<Role>();
+  const [token, visit] = useState("");
+  function reset() {
+    choose(undefined);
+    visit("");
+    warn("");
+    toggle(false);
+  }
+
   const [demo, openDemo] = useState(
-    location.protocol === "file:" ||
-      location.hash === "#demo" ||
-      location.hash === "#admin",
+    location.hash === "#demo" || location.hash === "#admin",
   );
   const [school, set] = useState<Admin>();
   const [show, toggle] = useState(false);
@@ -117,10 +138,104 @@ function App() {
         exit={() => {
           if (location.protocol !== "file:")
             history.replaceState(null, "", location.pathname);
+          reset();
           set(undefined);
           openDemo(false);
         }}
       />
+    );
+  if (token) return <Family token={token} back={reset} />;
+  if (!role || role !== "admin")
+    return (
+      <main className="chooser">
+        <section>
+          <div className="brand">
+            <Leaf />
+            EcoRoute
+          </div>
+          {!role ? (
+            <>
+              <h1>Choose your account type</h1>
+              <div className="accounts">
+                {roles.map(([id, name, Icon, tint]) => (
+                  <button
+                    key={id}
+                    style={{ "--accent": tint } as React.CSSProperties}
+                    onClick={() => choose(id)}
+                  >
+                    <span>
+                      <Icon size={33} strokeWidth={1.8} />
+                    </span>
+                    {name}
+                  </button>
+                ))}
+              </div>
+            </>
+          ) : (
+            <>
+              <h1 className="capitalize">{role} portal</h1>
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  const code = String(new FormData(e.currentTarget).get("code"))
+                    .trim()
+                    .split("#portal/")
+                    .pop()!;
+                  loading(true);
+                  warn("");
+                  try {
+                    if (offline) {
+                      visit(await offlinePortal(role));
+                      return;
+                    }
+                    if (!/^[A-Za-z0-9_-]{43}$/.test(code))
+                      throw Error("Paste your school invitation link.");
+                    const profile = await dispatch(code);
+                    if (profile.role !== role)
+                      throw Error(
+                        "This invitation is for a different account type.",
+                      );
+                    visit(code);
+                  } catch (e) {
+                    warn(
+                      e instanceof Error ? e.message : "Unable to open portal.",
+                    );
+                  } finally {
+                    loading(false);
+                  }
+                }}
+              >
+                {offline ? (
+                  <p>
+                    Offline preview with synthetic school data. Live GPS
+                    requires the connected app.
+                  </p>
+                ) : (
+                  <label>
+                    Private invitation from your school
+                    <input
+                      type="password"
+                      name="code"
+                      required
+                      autoComplete="off"
+                      placeholder="Paste invitation link"
+                    />
+                  </label>
+                )}
+                {error && <p role="alert">{error}</p>}
+                <button disabled={busy} className="primary">
+                  {offline ? "Open demo" : "Open my portal"}
+                  <ArrowRight size={18} />
+                </button>
+              </form>
+              <button className="mx-auto flex gap-2 mt-6" onClick={reset}>
+                <ArrowLeft />
+                Change account type
+              </button>
+            </>
+          )}
+        </section>
+      </main>
     );
   return (
     <main className="min-h-dvh grid lg:grid-cols-2 p-4 bg-[#fcfdf9]">
@@ -138,7 +253,11 @@ function App() {
               enter(new FormData(e.currentTarget));
             }}
           >
-            <small>School transport portal</small>
+            <button type="button" className="flex gap-2 mb-4" onClick={reset}>
+              <ArrowLeft size={18} />
+              Change account type
+            </button>
+            <small>Admin portal</small>
             <h1>Welcome back</h1>
             <p className="mb-9 text-gray-500">
               Sign in to manage your school transport.
@@ -200,38 +319,6 @@ function App() {
               Synthetic data · No account required
             </p>
           </form>
-          <details className="p-4 text-sm">
-            <summary className="cursor-pointer font-bold">
-              Student, parent or driver invitation
-            </summary>
-            <form
-              className="grid gap-3 mt-3"
-              onSubmit={(e) => {
-                e.preventDefault();
-                const text = String(
-                  new FormData(e.currentTarget).get("invitation"),
-                )
-                  .trim()
-                  .split("#portal/")
-                  .pop()!;
-                if (!/^[A-Za-z0-9_-]{43}$/.test(text)) {
-                  warn("Enter the private link from your school.");
-                  return;
-                }
-                location.hash = "portal/" + text;
-                location.reload();
-              }}
-            >
-              <input
-                name="invitation"
-                type="password"
-                autoComplete="off"
-                placeholder="Paste private link"
-                required
-              />
-              <button className="action">Open my portal</button>
-            </form>
-          </details>
         </div>
       </section>
       <aside className="relative overflow-hidden rounded-[28px] hidden lg:block">
