@@ -62,3 +62,53 @@ button {
     transition: none !important;
   }
 }
+.dash nav button {
+  @apply flex items-center gap-3 px-4 py-3 font-semibold rounded-xl text-emerald-50/80 hover:bg-white/10 transition;
+}
+.dash nav .active {
+  background: #b4f4ce;
+  color: #13392e;
+}
+.panel {
+  background: white;
+  border: 1px solid #dee8e3;
+  border-radius: 18px;
+  box-shadow: 0 3px 7px #13392e04;
+  min-width: 0;
+}
+.dash p {
+  color: #65766f;
+  font-size: 13px;
+}
+.dash strong {
+  font-size: 17px;
+}
+.row {
+  @apply flex items-center gap-2 justify-between px-4 py-3 min-h-16;
+}
+.dash select {
+  border: 1px solid #dae2df;
+  border-radius: 9px;
+  padding: 7px;
+  font-size: 13px;
+  max-width: 145px;
+}
+.dash input {
+  accent-color: #098669;
+}
+.dash article {
+  grid-template-columns: minmax(0, 1fr);
+}
+@keyframes trip {
+  from {
+    offset-distance: 0%;
+  }
+  to {
+    offset-distance: 94%;
+  }
+}
+@keyframes fillbar {
+  from {
+    transform: scaleX(0);
+  }
+}

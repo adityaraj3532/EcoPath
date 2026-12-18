@@ -1,6 +1,10 @@
 # EcoRoute · PS16
 
-Phase 1 in the EcoPath repository includes an animated React entry screen, FastAPI, a synthetic school summary and Supabase admin authentication. The 200 students, 8 buses and 256 seats are fixture totals. Individual records, optimization and operational dashboards are future phases.
+Phase 2 includes an animated entry screen and a synthetic transport dashboard. Open /#demo or choose Explore demo. The eight simulated paths are schematic, with fixture distances independent of the illustration. Fuel is the sum of each trip distance divided by bus mileage. Estimated tailpipe CO₂ assumes 2.68 kg per litre. Routing, optimization and persistent student management are pending. Admin sign-in remains separate from demo data.
+
+## Windows and offline playback
+
+Choose Download offline demo below the dashboard charts on the built preview. Open EcoRoute.html in a browser that permits local files. No Node or Python installation is needed for playback. To regenerate the standalone file on a supported build machine, run `npm ci` and `npm run build` inside frontend and copy `dist/index.html`. The development server requires native build tools.
 
 ## Local demo
 
@@ -32,3 +36,9 @@ Sign-in verifies the user and reads the school through the user's access token a
 ## Checks
 
 Run `.venv/bin/python -m pytest -q` from the root and `npm run build` inside frontend. Tests mock the Supabase HTTP responses.
+
+## Optional VS Code sync
+
+Open EcoRoute.code-workspace and allow automatic tasks only if you trust the repository. With Python 3 and Git on PATH the task checks origin/main every minute while this workspace is open. It fast-forwards a clean main branch, skips local file changes and refuses divergent history. Save editor buffers first because Git cannot see unsaved edits. No dependencies are installed. Run Tasks > Terminate Task to stop it or open the plain folder without the workspace. You can also run python scripts/sync.py manually.
+
+Open EcoRoute.html in a browser for the bundled offline dashboard. Refresh after updates. To refresh this copy before publishing a dashboard change, build frontend and copy frontend/dist/index.html to EcoRoute.html.

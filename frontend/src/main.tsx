@@ -1,3 +1,4 @@
+import { Dashboard } from "./Dashboard";
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -34,6 +35,9 @@ async function api(path: string, token?: string) {
   return response.json();
 }
 function App() {
+  const [demo, openDemo] = useState(
+    location.protocol === "file:" || location.hash === "#demo",
+  );
   const [school, set] = useState<School>();
   const [show, toggle] = useState(false);
   const [error, warn] = useState("");
@@ -43,9 +47,11 @@ function App() {
     warn("");
     try {
       if (!form) {
-        set(await api("demo"));
+        openDemo(true);
         return;
       }
+      if (location.protocol === "file:")
+        throw Error("Offline mode supports Explore demo only.");
       const { url, publishableKey } = await api("config");
       if (!url)
         throw Error(
@@ -67,6 +73,16 @@ function App() {
       loading(false);
     }
   }
+  if (demo)
+    return (
+      <Dashboard
+        exit={() => {
+          if (location.protocol !== "file:")
+            history.replaceState(null, "", location.pathname);
+          openDemo(false);
+        }}
+      />
+    );
   return (
     <main className="min-h-dvh grid lg:grid-cols-2 p-4 bg-[#fcfdf9]">
       <section className="flex flex-col p-5 sm:p-10">

@@ -1,0 +1,14 @@
+{
+  "folders": [{ "path": "." }],
+  "tasks": {
+    "version": "2.0.0",
+    "tasks": [{
+      "label": "EcoRoute sync main",
+      "type": "process",
+      "command": "python",
+      "args": ["${workspaceFolder}/scripts/sync.py"],
+      "runOptions": { "runOn": "folderOpen", "instanceLimit": 1 },
+      "problemMatcher": []
+    }]
+  }
+}
