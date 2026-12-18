@@ -1,5 +1,7 @@
 import roads from "../../data/roads.json";
 import replay from "../../data/replay.json";
+// The server's plan for the demo day: a starting point offline.
+import seed from "../../data/seed.json";
 import type { Records } from "./records";
 export { roads, replay };
 export type Scenario = typeof replay.scenario;
@@ -257,7 +259,7 @@ function polish(s: Scenario, plan: Plan) {
 export function lean(s: Scenario, base: Plan) {
   const score = (p: Plan) =>
     p.reduce((a, r) => a + distance(r), 0) * 1000 + perBus * used(p);
-  const starts = [repair(s, base), repair(s, replay.plan)];
+  const starts = [repair(s, base), repair(s, replay.plan), repair(s, seed.plan)];
   try {
     starts.push(local(s, base));
   } catch {}
