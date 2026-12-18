@@ -218,8 +218,17 @@ export function Dashboard({
     matchMedia("(prefers-reduced-motion: reduce)").matches,
   );
   const [hover, preview] = useState(-1);
-  const [page, go] = useState(location.hash === "#admin" ? 6 : 0),
-    [selected, pick] = useState(-1),
+  // Stay on the same page after a refresh.
+  const [page, goTo] = useState(() => {
+    if (location.hash === "#admin") return 6;
+    const saved = Number(sessionStorage.getItem("ecopath.page.admin"));
+    return Number.isInteger(saved) && saved >= 0 ? saved : 0;
+  });
+  const go = (next: number) => {
+    sessionStorage.setItem("ecopath.page.admin", String(next));
+    goTo(next);
+  };
+  const [selected, pick] = useState(-1),
     [metric, change] = useState("Distance (km)"),
     [price, cost] = useState(90),
     [days, period] = useState(1);

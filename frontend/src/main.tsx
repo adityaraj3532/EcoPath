@@ -61,7 +61,12 @@ function App() {
     });
   },[]);
   const [role, choose] = useState<Role>();
-  const [token, visit] = useState("");
+  // A demo portal opened here keeps its link in the address, so a refresh
+  // reopens the same portal. Other #portal links are private invitations.
+  const opened = sessionStorage.getItem("ecopath.portal") ?? "";
+  const [token, visit] = useState(() =>
+    !offline && opened && location.hash === "#portal/" + opened ? opened : "",
+  );
   const logout = useRef<() => void>(()=>{});
   function reset() {
     logout.current();
@@ -76,6 +81,25 @@ function App() {
     location.hash === "#demo" || location.hash === "#admin",
   );
   const [school, set] = useState<Admin>();
+  useEffect(() => {
+    if (offline || location.hash === "#track") return;
+    const ours = sessionStorage.getItem("ecopath.portal");
+    if (token) {
+      sessionStorage.setItem("ecopath.portal", token);
+      if (location.hash !== "#portal/" + token)
+        history.replaceState(null, "", "#portal/" + token);
+    } else if (demo && !school) {
+      if (location.hash !== "#demo" && location.hash !== "#admin")
+        history.replaceState(null, "", "#demo");
+    } else if (
+      location.hash === "#demo" ||
+      location.hash === "#admin" ||
+      (ours && location.hash === "#portal/" + ours)
+    ) {
+      // Back on the account chooser: a refresh should stay here too.
+      history.replaceState(null, "", location.pathname);
+    }
+  }, [token, demo, school]);
   const [show, toggle] = useState(false);
   const [error, warn] = useState("");
   const [busy, loading] = useState(false);
@@ -196,7 +220,13 @@ function App() {
     }
   }
   if (track) return <TrackerDemo />;
-  if (secure===false && /^#portal\/[A-Za-z0-9_-]+$/.test(location.hash))
+  if (
+    secure === false &&
+    !token &&
+    !demo &&
+    /^#portal\/[A-Za-z0-9_-]+$/.test(location.hash) &&
+    location.hash.slice(8) !== sessionStorage.getItem("ecopath.portal")
+  )
     return <Family token={location.hash.slice(8)} />;
   if (secure===null) return <main className="chooser">Connecting to EcoPath…</main>;
   if ((demo && !secure) || school)

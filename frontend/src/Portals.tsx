@@ -724,7 +724,17 @@ function Shell({
   links: [string, string][];
   children: React.ReactNode;
 }) {
-  const [at, setAt] = useState(links[0]?.[1]);
+  // Stay on the same page after a refresh.
+  const memo = "ecopath.page." + role;
+  // Read storage on every render: the role can settle after the first one.
+  const [, go] = useState("");
+  const chosen = sessionStorage.getItem(memo) ?? "";
+  // The menu can arrive after the first render: fall back until it does.
+  const at = links.some((l) => l[1] === chosen) ? chosen : links[0]?.[1];
+  const setAt = (next: string) => {
+    sessionStorage.setItem(memo, next);
+    go(next);
+  };
   return (
     <div className="dash portal shell">
       <aside className="side">
