@@ -272,7 +272,7 @@ function replan(d: Drill, reason: string) {
     at,
   });
 }
-function pickupClock() {
+export function pickupClock() {
   const india = new Date(Date.now() + 330 * 60000);
   const cutoffClosed = india.getUTCHours() >= 22;
   const nextDate = new Date(+india + 86400000).toISOString().slice(0, 10);

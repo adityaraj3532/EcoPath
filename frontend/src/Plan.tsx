@@ -27,7 +27,7 @@ import { Download, RefreshCw, Search, UserX } from "lucide-react";
 /** Buses the admin takes out for maintenance, kept on this device. */
 type Tomorrow = { down: number[] };
 const tomorrowKey = "ecoroute.tomorrow.v1";
-function useTomorrow() {
+export function useTomorrow() {
   const [value, set] = useState<Tomorrow>(() => {
     try {
       return { down: [], ...JSON.parse(localStorage.getItem(tomorrowKey) || "{}") };

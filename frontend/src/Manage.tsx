@@ -1,3 +1,4 @@
+import { useDriverPlan, type DriverPlan } from "./DriverSchedule";
 import { useState, useRef, useEffect } from "react";
 import {
   BusFront,
@@ -16,7 +17,20 @@ type Props = {
   selected: number;
   pick: (i: number) => void;
 };
-export function Manage({ data, save, page, selected, pick }: Props) {
+export function Drivers(props: Props & { scope: string }) {
+  const plan = useDriverPlan(props.data, props.scope);
+  return <Manage {...props} plan={plan} />;
+}
+export function Manage({
+  data,
+  save,
+  page,
+  selected,
+  pick,
+  plan,
+}: Props & { plan?: DriverPlan }) {
+  const [filter, setFilter] = useState("All");
+
   const drivers = page === 7;
   const [table, change] = useState<Table>(
       page === 2 || drivers ? "buses" : "pupils",
@@ -47,19 +61,9 @@ export function Manage({ data, save, page, selected, pick }: Props) {
             ? s.bus
             : index;
       if (table !== "buses" && selected >= 0 && bus !== selected) return null;
-      if (drivers) {
-        const stops = data.stops
-          .filter(
-            (o) =>
-              o.bus === index &&
-              data.pupils.some((p) => !p.archived && p.stop === o.id),
-          )
-          .sort((a, b) => a.time.localeCompare(b.time));
-        const status = !b.active
-          ? "Maintenance"
-          : b.riders
-            ? "In service"
-            : "Standby";
+      if (plan) {
+        const { stops, status, riders } = plan.duties[index];
+        if (filter !== "All" && status !== filter) return null;
         const terms = [
           b.driver,
           b.phone,
@@ -101,15 +105,19 @@ export function Manage({ data, save, page, selected, pick }: Props) {
               <span>· {b.area}</span>
               <span
                 className={
-                  "ml-auto chip " + (status === "In service" ? "done" : "off")
+                  "ml-auto chip " + (status === "Running" ? "done" : "off")
                 }
               >
-                {status}
+                {status === "Running"
+                  ? "Running tomorrow"
+                  : status === "Standby"
+                    ? "Standby · No trip"
+                    : status}
               </span>
             </div>
             <p>
-              {b.riders} / {b.seats} seats · Next service{" "}
-              {b.service || "not set"}
+              {status === "Pending" ? "—" : riders} / {b.seats} seats · Next
+              service {b.service || "not set"}
             </p>
             {stops.length ? (
               <details>
@@ -123,7 +131,11 @@ export function Manage({ data, save, page, selected, pick }: Props) {
                 ))}
               </details>
             ) : (
-              <p>No pickups assigned</p>
+              <p>
+                {status === "Pending"
+                  ? "Awaiting a feasible schedule"
+                  : "No pickups tomorrow"}
+              </p>
             )}
           </section>
         );
@@ -281,11 +293,63 @@ export function Manage({ data, save, page, selected, pick }: Props) {
           </button>
         )}
       </div>
-      {drivers ? (
-        <p className="px-5 pb-4">
-          {rows.length} of {buses.length} assignments · Edits apply to the next
-          dispatch session.
-        </p>
+      {plan ? (
+        <div className="grid gap-3 px-5 pb-5">
+          <strong>
+            Tomorrow · {plan.date} ·{" "}
+            {plan.problem
+              ? "Schedule pending"
+              : plan.published
+                ? "Published"
+                : "Provisional"}
+          </strong>
+          <p>
+            {plan.problem
+              ? "No feasible route available. Review routes in Optimize."
+              : plan.published
+                ? "Published pickup times and passenger counts."
+                : plan.session
+                  ? "Preview includes reported absences. Final assignments publish at 10 PM IST."
+                  : "Preview from saved records. Start attendance in Admin portal to publish at 10 PM IST."}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {["All", "Running", "Standby", "Maintenance", "Pending"].map(
+              (name) => {
+                const list = buses.filter(
+                  (_, i) => name === "All" || plan.duties[i].status === name,
+                );
+                if (!list.length && name !== filter) return null;
+                return (
+                  <button
+                    type="button"
+                    key={name}
+                    className={
+                      filter === name ? "action" : "px-3 py-2 rounded-xl border"
+                    }
+                    aria-pressed={filter === name}
+                    onClick={() => setFilter(name)}
+                  >
+                    {name} · {list.length}
+                  </button>
+                );
+              },
+            )}
+          </div>
+          {["Running", "Standby", "Maintenance"].map((name) => {
+            const ids = buses
+              .filter((_, i) => plan.duties[i].status === name)
+              .map((b) => b.id);
+            return ids.length ? (
+              <p key={name}>
+                <b>{name}</b> · {ids.join(", ")}
+              </p>
+            ) : null;
+          })}
+          <small>
+            {rows.length} of {buses.length} assignments shown · Driver edits
+            apply next dispatch session.
+          </small>
+        </div>
       ) : (
         <div className="row bg-emerald-50/60">
           <p>{rows.length} records · Synthetic data only · Demo workspace</p>

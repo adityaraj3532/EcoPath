@@ -50,7 +50,7 @@ import {
 import { Network } from "./Network";
 import { useRecords, derive, reg, type Admin, type Records } from "./records";
 import { ContactRound } from "lucide-react";
-import { Manage } from "./Manage";
+import { Drivers, Manage } from "./Manage";
 import { FleetTable, FleetChart } from "./Fleet";
 const tabs = [
   "Overview",
@@ -80,7 +80,7 @@ const blurbs = [
   "Fuel, cost and emissions across the fleet.",
   "Use fewer buses, fill more seats and cut fuel and CO₂.",
   "Attendance, live bus status, boarding and portal invitations.",
-  "Driver contacts, assigned buses and saved pickup routes.",
+  "Tomorrow’s bus assignments, pickup times and driver contacts.",
 ];
 /** Overview card: how many buses and how much diesel an optimised plan saves. */
 function Savings({
@@ -579,7 +579,8 @@ export function Dashboard({
               />
             )}
             {page === 1 && <Import data={data} save={save} />}
-            {(page === 1 || page === 2 || page === 7) && (
+            {page === 7 && <Drivers scope={admin ? "school." + admin.name : "demo"} data={data} page={page} selected={selected} pick={pick} save={save}/>}
+            {(page === 1 || page === 2) && (
               <Manage
                 data={data}
                 page={page}
