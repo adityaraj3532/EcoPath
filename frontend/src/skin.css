@@ -1244,3 +1244,10 @@ html[data-theme] .fleetchart small {
   letter-spacing: normal;
   font-size: 12px;
 }
+/* The selected sidebar item keeps its accent fill while hovered. */
+html[data-theme] .side button.active:hover,
+html[data-theme] .dash nav button.active:hover,
+html[data-theme] .portal.shell .side button.active:not(.action):not(.chip):hover {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
