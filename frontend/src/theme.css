@@ -1,0 +1,227 @@
+button.themeButton {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: 1px solid #12836e38;
+  background: #fff;
+  color: #105447;
+  box-shadow: 0 3px 10px #061f1910;
+  transition:
+    transform 0.2s,
+    background 0.2s;
+}
+.themeButton:focus-visible {
+  outline: 3px solid #21b892;
+  outline-offset: 3px;
+}
+.themeButton:hover {
+  transform: rotate(15deg) scale(1.06);
+}
+main > section > div > .themeButton,
+.portal header .themeButton {
+  margin-left: auto;
+}
+.chooser > .themeButton {
+  position: absolute;
+  top: 18px;
+  right: 18px;
+}
+.chooser:has(> .themeButton) {
+  padding-block: 70px;
+}
+html[data-theme="light"] #root > main.chooser {
+  background:
+    radial-gradient(ellipse at top, #c9f4df, transparent 75%), #f4faf7;
+  color: #103e34;
+}
+[data-theme="light"] .brand svg {
+  color: #07865e;
+}
+[data-theme="light"] .accounts button {
+  background: #ffffffcf;
+  border-color: #cce5da;
+  box-shadow: 0 8px 26px #1146370d;
+}
+[data-theme="light"] .accounts span {
+  color: #145346;
+  background: color-mix(in srgb, var(--accent) 37%, white);
+}
+[data-theme="light"] .accounts button:hover {
+  border-color: #178165;
+  background: white;
+}
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --surface: #142a28;
+  --edge: #2b4743;
+  --mint: #89edc8;
+  --ink: #e9f6f1;
+  --muted: #afc7c1;
+  --color-gray-100: var(--edge);
+  --color-gray-200: var(--edge);
+  --color-gray-400: var(--muted);
+  --color-gray-500: var(--muted);
+  --color-gray-900: var(--ink);
+  --color-emerald-50: #193c34;
+  --color-emerald-100: #21483d;
+  --color-amber-100: #46371f;
+  --color-amber-900: #ffda87;
+  --color-red-700: #ffa7a7;
+  --color-rose-700: #ffadbe;
+  background: #091918;
+  body {
+    background: #091918;
+    color: var(--ink);
+  }
+  .dash,
+  #root > main:not(.chooser) {
+    background:
+      radial-gradient(ellipse at top right, #12312c, transparent 65%), #091918;
+    color: var(--ink);
+  }
+  .dash nav button:not(.active) {
+    color: #d1ebe3;
+  }
+  .dash p,
+  .text-gray-500,
+  .field {
+    color: var(--muted);
+  }
+  .panel,
+  .metrics button,
+  .manage dialog,
+  #root > main form,
+  .field,
+  .secondary,
+  .result,
+  .bg-white,
+  .bg-gray-50 {
+    background: var(--surface);
+    border-color: var(--edge);
+    color: var(--ink);
+    box-shadow: 0 8px 24px #0001;
+  }
+  .banner,
+  .dispatchHero {
+    background: linear-gradient(115deg, #153d35, #205849);
+  }
+  .journey {
+    filter: brightness(0.66) saturate(0.85);
+  }
+  .headline > span,
+  .dash header > svg,
+  small,
+  .text-emerald-700,
+  .portal a,
+  .portal button:not(.action),
+  .result .grid > div p,
+  .secondary {
+    color: var(--mint);
+  }
+  .dash
+    :is(
+      input:not([type="checkbox"], [type="range"], [type="radio"]),
+      select,
+      textarea,
+      option
+    ),
+  .dash fieldset option,
+  .result .grid > div {
+    color: var(--ink);
+    background: #0e211f;
+    border-color: #40605a;
+  }
+  input {
+    color: var(--ink);
+  }
+  input::placeholder {
+    color: #97b2ad;
+  }
+  .field:focus-within,
+  .dash :is(input, select, textarea):focus {
+    outline: 2px solid var(--mint);
+  }
+  .row:hover,
+  .fleetrows button[aria-pressed="true"],
+  .secondary:hover,
+  .metrics button:hover,
+  .bg-gray-100 {
+    background: #23473e;
+  }
+  .themeButton,
+  .portal button.themeButton {
+    background: #233d36;
+    border-color: #426159;
+    color: #ffda87;
+  }
+  .metrics button span[style] {
+    filter: brightness(1.65);
+  }
+  .leaflet-tile-pane {
+    filter: invert(1) hue-rotate(180deg) brightness(0.85) saturate(0.6);
+  }
+  .leaflet-container {
+    background: #152c2a;
+  }
+  .leaflet-popup-content-wrapper,
+  .leaflet-popup-tip,
+  .leaflet-control-zoom a,
+  .leaflet-tooltip {
+    background: var(--surface);
+    color: var(--ink);
+  }
+  .recharts-cartesian-axis-tick-value {
+    fill: var(--muted);
+  }
+  .recharts-cartesian-grid line {
+    stroke: var(--edge);
+  }
+  .recharts-default-tooltip {
+    background: var(--surface) !important;
+    border-color: var(--edge) !important;
+  }
+  .recharts-tooltip-item {
+    color: var(--mint) !important;
+  }
+  .recharts-tooltip-cursor {
+    fill: #7fe5bf17;
+  }
+}
+html[data-theme="dark"] {
+  .recharts-wrapper .recharts-cartesian-axis text,
+  .recharts-wrapper .recharts-text {
+    fill: #c2d8d2;
+  }
+  #blocks rect {
+    fill: #1b3437;
+  }
+  #blocks path[fill="#dee3da"] {
+    fill: #243e41;
+  }
+  #blocks [stroke="white"],
+  .leaflet-overlay-pane svg[viewBox="0 0 900 400"] > path[stroke="white"] {
+    stroke: #345050;
+  }
+  .leaflet-overlay-pane [fill="#c5e5be"] {
+    fill: #265644;
+  }
+  .leaflet-overlay-pane [stroke="#a8d9ee"] {
+    stroke: #34647b;
+  }
+  .routeLine text {
+    fill: #def1ed;
+  }
+  .routeLine path[stroke="white"] {
+    stroke: #071c1d;
+  }
+}
+html[data-theme="dark"] {
+  --map-base: #1b3437;
+  --chart-label: #c2d8d2;
+  .leaflet-container {
+    background-image: none !important;
+  }
+}

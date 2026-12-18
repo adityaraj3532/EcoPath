@@ -1,3 +1,4 @@
+import { ThemeButton } from "./Theme";
 import {
   GraduationCap,
   Users,
@@ -140,6 +141,7 @@ function App() {
   if (!role)
     return (
       <main className="chooser">
+        <ThemeButton />
         <section>
           <div className="brand">
             <Leaf />
@@ -196,6 +198,7 @@ function App() {
             <Leaf />
           </span>
           EcoPath
+          <ThemeButton />
         </div>
         <div className="my-auto py-14 mx-auto w-full max-w-[390px]" key="login">
           <form

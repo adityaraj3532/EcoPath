@@ -1,3 +1,4 @@
+import { ThemeButton } from "./Theme";
 import { Import } from "./Import";
 import { Portals } from "./Portals";
 import { ClipboardCheck } from "lucide-react";
@@ -213,6 +214,7 @@ export function Dashboard({
           >
             {paused ? <Play size={16} /> : <Pause size={16} />}
           </button>
+          <ThemeButton />
           <span className="hidden sm:block bg-emerald-100 p-2 rounded-full">
             GA
           </span>
@@ -438,8 +440,15 @@ export function Dashboard({
                     }))}
                   >
                     <CartesianGrid vertical={false} strokeDasharray="4 4" />
-                    <XAxis dataKey="bus" fontSize={11} />
-                    <YAxis width={40} />
+                    <XAxis
+                      tick={{ fill: "var(--chart-label, #52645f)" }}
+                      dataKey="bus"
+                      fontSize={11}
+                    />
+                    <YAxis
+                      tick={{ fill: "var(--chart-label, #52645f)" }}
+                      width={40}
+                    />
                     <Tooltip />
                     <Bar
                       dataKey={metric}

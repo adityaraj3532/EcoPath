@@ -88,7 +88,7 @@ export function Network({
         [-200, -400],
         [600, 1300],
       ]}
-      style={{ height: 330, background: "#eaece6" }}
+      style={{ height: 330, background: "var(--map-base, #eaece6)" }}
     >
       <SVGOverlay
         bounds={[

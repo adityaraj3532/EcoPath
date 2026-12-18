@@ -1,3 +1,4 @@
+import { ThemeButton } from "./Theme";
 import { openDemoRole } from "./dispatch";
 import { Decision, Seats } from "./Changes";
 import { validate } from "./records";
@@ -571,6 +572,7 @@ export function Family({ token, back }: { token: string; back?: () => void }) {
           </button>
         )}
         <GraduationCap /> <b>EcoPath · {s?.role} portal</b>
+        <ThemeButton />
       </header>
       <p>Synthetic school demo · {s?.date}</p>
       {error && <p role="alert">{error}</p>}
