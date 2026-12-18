@@ -300,6 +300,7 @@ def replan(d, reason):
                     vehicle_cost=PER_BUS,
                     window=window,
                     school=SCHOOL,
+                    mileage=d["mileage"],
                 )
             )
             break

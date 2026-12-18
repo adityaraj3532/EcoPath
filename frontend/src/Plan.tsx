@@ -259,6 +259,8 @@ export function Planner({
   const raw = {
     ...usual,
     window: WINDOW,
+    // The server parks the least fuel-efficient buses first.
+    mileage: data.buses.map((b) => b.mileage),
     demand: roads.ids
       .slice(1)
       .map(
@@ -400,7 +402,7 @@ export function Planner({
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify(next),
-              signal: AbortSignal.timeout(10000),
+              signal: AbortSignal.timeout(20000),
             }).catch(() => null);
             if (response?.ok) {
               plan = await response.json();

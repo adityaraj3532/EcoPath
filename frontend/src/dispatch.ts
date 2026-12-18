@@ -139,7 +139,7 @@ async function send(token: string, body?: object) {
     headers: { "Content-Type": "application/json", "X-Dispatch": token },
     body: body ? JSON.stringify(body) : undefined,
     cache: "no-store",
-    signal: AbortSignal.timeout(10000),
+    signal: AbortSignal.timeout(20000),
   });
   if (!res.ok) {
     const detail = (await res.json()).detail;
