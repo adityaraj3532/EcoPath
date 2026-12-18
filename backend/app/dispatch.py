@@ -65,6 +65,7 @@ class Command(Model):
         "cancel",
         "busstatus",
         "stopdone",
+        "adopt",
     ]
     role: Literal["student", "parent", "driver"] = "parent"
     id: int = 0
@@ -87,6 +88,9 @@ class Command(Model):
     status: Literal[
         "Boarded", "Arrived at school", "Absent", "Waiting", "Completed", "Awaiting"
     ] = "Boarded"
+    # adopt: pupils moved to a combined stop, and buses taken out for maintenance.
+    moves: list[tuple[int, int]] = Field(default_factory=list, max_length=800)
+    down: list[int] = Field(default_factory=list, max_length=8)
     bus_status: Literal["Scheduled", "On route", "Scheduled later"] = "Scheduled"
     departs: str | None = Field(default=None, pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
 
@@ -180,6 +184,80 @@ def apply_plan(d, plan, changes):
         d["planned"][bus] = [roads["ids"][n] for n, _ in path[1:-1]]
     d["plan"] = [[list(x) for x in path] for path in plan]
     d["published"] = True
+
+
+def adopt(d, cmd):
+    """Adopt the schedule the admin applied on the Optimize page.
+
+    Moves pupils to combined stops, parks buses in maintenance, publishes the
+    routes and makes the new times the usual ones. Every family and every
+    driver is told what changed for them.
+    """
+    require(
+        cmd.version == d["version"],
+        "A parent changed attendance. The plan was refreshed: apply again.",
+    )
+    require(all(t == "Ready" for t in d["trips"]), "Trips already started today.")
+    people = d["pupils"]
+    require(all(k in people and s in d["stops"] for k, s in cmd.moves))
+    require(all(0 <= b < 8 for b in cmd.down))
+    before = {k: (assignment(d, p)["bus"], assignment(d, p)["time"]) for k, p in people.items()}
+    stops = {k: people[k]["stop"] for k, _ in cmd.moves}
+    for k, s in cmd.moves:
+        people[k]["stop"] = people[k]["drop"] = s
+    try:
+        used = {p["stop"] for p in people.values() if routed(p)}
+        changes = verified_stops(d, cmd.plan)
+        require(used and used == changes.keys(), "Route must cover exactly the present pickups")
+        seats = [0 if b in cmd.down else n for b, n in enumerate(d["seats"])]
+        for bus in range(8):
+            require(
+                sum(routed(p) and changes[p["stop"]]["bus"] == bus for p in people.values())
+                <= seats[bus],
+                "Bus over capacity",
+            )
+    except HTTPException:
+        for k, s in stops.items():
+            people[k]["stop"] = people[k]["drop"] = s
+        raise
+    for bus in cmd.down:
+        d["seats"][bus] = 0
+        d["status"][bus] = "In maintenance"
+    d["plan"] = None  # Log the new assignment for every rider.
+    apply_plan(d, cmd.plan, changes)
+    for k, p in people.items():
+        if not routed(p):
+            continue
+        s = assignment(d, p)
+        was = before[k]
+        if was != (s["bus"], s["time"]):
+            note = f"was Bus {was[0] + 1:02} at {was[1]}"
+        else:
+            note = "no change to bus or time"
+        p["events"][0]["text"] = (
+            f"New schedule from school · Bus {s['bus'] + 1:02} · {s['time']} · {s['name']} · {note}"
+        )
+    at = int(time() * 1000)
+    for bus, path in enumerate(cmd.plan):
+        if bus in cmd.down:
+            text = "Your bus is in maintenance. No route today."
+        elif len(path) <= 2:
+            text = "New schedule from school: your bus is not needed today."
+        else:
+            first = d["stops"][roads["ids"][path[1][0]]]["time"]
+            text = (
+                f"New schedule from school · {len(path) - 2} stops · "
+                f"{len(riders(d, bus))} riders · first pickup {first}"
+            )
+        d["notices"][bus] = dict(at=at, text=text)
+    for k, s in changes.items():
+        d["usual"][k] = s["time"]
+    d["version"] += 1
+    buses = sum(len(r) > 2 for r in cmd.plan)
+    d["replanned"] = dict(at=at, reason="schedule applied by admin", buses=buses, window=WINDOW)
+    d["audit"].insert(
+        0, dict(text=f"Schedule applied by admin · {buses} buses · all portals updated", at=at)
+    )
 
 
 def replan(d, reason):
@@ -368,6 +446,7 @@ def view(d, role, i):
             gps={i: d["gps"][i]} if i in d["gps"] else {},
             bus=bus_info(d, i),
             route=route(d, i),
+            notice=d["notices"][i],
         )
     p = d["pupils"][i]
     stop = assignment(d, p)
@@ -430,6 +509,7 @@ def start(body: Roster):
             published=False,
             plan=None,
             usual={k: s["time"] for k, s in stops.items()},
+            notices=[None] * 8,
         )
         replan(sessions[key], "daily plan")
         return dict(view(sessions[key], "admin", 0), key=key)
@@ -448,7 +528,7 @@ def act(cmd: Command, x_dispatch: str = Header()):
         d, role, i = resolve(x_dispatch)
         a = cmd.action
         allowed = {
-            "admin": ["invite", "mark", "publish", "review", "close", "busstatus"],
+            "admin": ["invite", "mark", "publish", "adopt", "review", "close", "busstatus"],
             "driver": ["gps", "stop", "ride", "begin", "end", "report", "stopdone"],
             "student": ["submit"],
             "parent": ["submit", "cancel"],
@@ -681,6 +761,8 @@ def act(cmd: Command, x_dispatch: str = Header()):
             d["version"] += 1
             if a == "mark":
                 replan(d, "attendance changed")
+        if a == "adopt":
+            adopt(d, cmd)
         if a == "gps":
             require(cmd.lat is not None and cmd.lng is not None)
             for child in group:

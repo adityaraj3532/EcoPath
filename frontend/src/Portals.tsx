@@ -304,6 +304,7 @@ function Driver({ s, act, token }: { s: State; act: Act; token: string }) {
   return (
     <>
       <Page id="p-top">
+        <Notice note={s.notice} />
         <div className="stats" id="p-top">
           <Stat
             lit
@@ -962,6 +963,11 @@ export function Family({
           ) : (
             <>
               <Page id="p-top">
+                <Notice
+                  note={s.child.events.find((e) =>
+                    e.text.startsWith("New schedule from school"),
+                  )}
+                />
                 <div className="stats" id="p-top">
                   <Stat
                     icon={BusFront}
@@ -1273,18 +1279,35 @@ type Props = {
 };
 let offlineKey = "";
 /** The admin's live dispatch session for this browser, if one is open. */
+/** The latest schedule change the school applied, shown atop a portal. */
+function Notice({ note }: { note?: { at: number; text: string } | null }) {
+  if (!note) return null;
+  const [head, ...rest] = note.text.split(" · ");
+  return (
+    <p className="notice" role="status">
+      <b>{head}</b>
+      {rest.length > 0 && <span>{rest.join(" · ")}</span>}
+      <time>
+        {new Date(note.at).toLocaleTimeString([], {
+          hour: "2-digit",
+          minute: "2-digit",
+        })}
+      </time>
+    </p>
+  );
+}
+/** The admin key of today's live session, or "" when none is running. */
+export function liveKey(scope = "demo") {
+  if (offline) return "admin";
+  try {
+    const store = scope === "demo" ? localStorage : sessionStorage;
+    return store.getItem("ecoroute.dispatch." + scope) || "";
+  } catch {
+    return "";
+  }
+}
 export function useLive(scope = "demo") {
-  const key = offline
-    ? "admin"
-    : (() => {
-        try {
-          const store = scope === "demo" ? localStorage : sessionStorage;
-          return store.getItem("ecoroute.dispatch." + scope) || "";
-        } catch {
-          return "";
-        }
-      })();
-  return useSession(key).state;
+  return useSession(liveKey(scope)).state;
 }
 export async function demoPortal(role: Exclude<Role, "admin">) {
   const token = await openDemoRole(role);

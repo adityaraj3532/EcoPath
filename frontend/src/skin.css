@@ -1251,3 +1251,25 @@ html[data-theme] .portal.shell .side button.active:not(.action):not(.chip):hover
   background: var(--accent);
   color: var(--accent-ink);
 }
+
+/* Schedule change applied by the school, atop driver and family portals. */
+html[data-theme] .notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  margin-bottom: 16px;
+  padding: 12px 16px;
+  border: 1px solid var(--edge);
+  border-left: 4px solid var(--accent);
+  border-radius: 12px;
+  background: var(--accent-soft);
+}
+html[data-theme] .notice b {
+  color: var(--accent-text);
+}
+html[data-theme] .notice time {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 0.85em;
+}

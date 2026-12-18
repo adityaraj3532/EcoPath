@@ -95,6 +95,8 @@ export type State = {
     buses: number;
     window: number;
   } | null;
+  /** Driver only: the latest schedule notice for this bus. */
+  notice?: { at: number; text: string } | null;
   key?: string;
   token?: string;
 };
@@ -125,6 +127,9 @@ export type Action = {
   lng?: number;
   bus_status?: BusStatus;
   departs?: string;
+  /** adopt: pupils moved to a combined stop, buses parked for maintenance. */
+  moves?: [number, number][];
+  down?: number[];
 };
 const api = "/api/v1/dispatch";
 class AccessExpired extends Error {}
@@ -154,6 +159,7 @@ type Drill = State & {
   planned: number[][];
   usual: Record<string, string>;
   failed?: number;
+  notices: ({ at: number; text: string } | null)[];
 };
 let drill: Drill | undefined;
 /** Daily plans keep each pickup within this many minutes of its usual time. */
@@ -277,6 +283,7 @@ export async function start(data: Records) {
     usual: Object.fromEntries(data.stops.map((o) => [o.id, o.time])),
     plan: null,
     replanned: null,
+    notices: Array(8).fill(null),
   } as unknown as Drill;
   drill.stops = structuredClone(drill.stops);
   replan(drill, "daily plan");
@@ -338,7 +345,7 @@ export async function dispatch(key: string, c?: Action): Promise<State> {
     }));
   if (
     c &&
-    ["mark", "publish"].includes(c.action) &&
+    ["mark", "publish", "adopt"].includes(c.action) &&
     d.trips.some((x) => x !== "Ready")
   )
     throw Error("Trip started");
@@ -391,6 +398,89 @@ export async function dispatch(key: string, c?: Action): Promise<State> {
           log(p, label(s.bus) + " assigned · " + s.time);
         });
         break;
+      case "adopt": {
+        // Offline twin of the server's adopt: the admin applied a schedule.
+        if (c.version !== d.version)
+          throw Error("A parent changed attendance. The plan was refreshed: apply again.");
+        const plan = c.plan!,
+          down = c.down ?? [];
+        const before = new Map(
+          d.pupils.map((p) => {
+            const o = d.stops.find((v) => v.id === p.stop)!;
+            return [p.id, [o.bus, o.time] as const];
+          }),
+        );
+        for (const [k, stop] of c.moves ?? []) {
+          const p = d.pupils.find((q) => q.id === k);
+          if (p) p.stop = p.drop = stop;
+        }
+        d.buses = structuredClone(d.buses);
+        down.forEach((bus) => {
+          d.buses[bus].active = false;
+          d.status[bus] = "In maintenance";
+        });
+        plan.forEach((path, bus) => {
+          path.slice(1, -1).forEach(([n, t]) => {
+            const stop = d.stops.find((o) => o.id === roads.ids[n]);
+            if (stop) {
+              Object.assign(stop, { bus, time: clock(t) });
+              d.usual[stop.id] = stop.time;
+            }
+          });
+          d.planned[bus] = path.slice(1, -1).map(([n]) => roads.ids[n]);
+          d.done[bus] = [];
+          if (d.buses[bus].active)
+            d.status[bus] = path.length > 2 ? "Scheduled" : "Not needed today";
+        });
+        // Every stop has its new bus now, so rider counts are final.
+        plan.forEach((path, bus) => {
+          const first = path.length > 2 && d.stops.find((o) => o.id === roads.ids[path[1][0]]);
+          d.notices[bus] = {
+            at,
+            text: down.includes(bus)
+              ? "Your bus is in maintenance. No route today."
+              : !first
+                ? "New schedule from school: your bus is not needed today."
+                : "New schedule from school · " +
+                  (path.length - 2) +
+                  " stops · " +
+                  group(bus).filter(routed).length +
+                  " riders · first pickup " +
+                  first.time,
+          };
+        });
+        d.pupils.filter(routed).forEach((p) => {
+          const o = d.stops.find((v) => v.id === p.stop)!;
+          const [bus, time] = before.get(p.id)!;
+          p.footprint =
+            (distance(plan[o.bus]) * 2.68) /
+            d.buses[o.bus].mileage /
+            group(o.bus).filter(routed).length;
+          log(
+            p,
+            "New schedule from school · " +
+              label(o.bus) +
+              " · " +
+              o.time +
+              " · " +
+              o.name +
+              " · " +
+              (bus === o.bus && time === o.time
+                ? "no change to bus or time"
+                : "was " + label(bus) + " at " + time),
+          );
+        });
+        const buses = plan.filter((r) => r.length > 2).length;
+        d.plan = plan;
+        d.published = true;
+        d.version++;
+        d.replanned = { at, reason: "schedule applied by admin", buses, window: WINDOW };
+        d.audit.unshift({
+          text: "Schedule applied by admin · " + buses + " buses · all portals updated",
+          at,
+        });
+        break;
+      }
       case "submit":
         if (child.request) throw Error("Request pending");
         if (role === "student" && !c.note?.trim())
@@ -583,6 +673,7 @@ export async function dispatch(key: string, c?: Action): Promise<State> {
       stops: d.stops.filter((s) => s.bus === id),
       bus: info(id),
       route: route(id),
+      notice: d.notices?.[id] ?? null,
     });
   const stop = d.stops.find((s) => s.id === child.stop)!;
   return structuredClone({

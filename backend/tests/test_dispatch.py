@@ -205,3 +205,37 @@ def test_bus_status_stops_and_parent_cancel():
     assert post(driver, "end").status_code == 200
     assert read(key).json()["fleet"][0]["status"] == "Completed"
     post(key, "close")
+
+
+def test_adopt_applied_schedule():
+    roster = dict(
+        seats=[2] * 8,
+        drivers=["D"] * 8,
+        pupils=[dict(id=i + 1, name=f"P{i}", grade="5", stop=i + 1) for i in range(2)],
+        stops=[dict(id=i + 1, name=f"S{i}", time="07:30", bus=i) for i in range(2)],
+    )
+    key = client.post(path, json=roster).json()["key"]
+    driver = post(key, "invite", role="driver", id=1).json()["token"]
+    parent = post(key, "invite", role="parent", id=2).json()["token"]
+    # Pupil 2 walks to stop 1; Bus 01 goes to maintenance; Bus 02 takes both.
+    # Road node n is stop id n - 1.
+    plan = [[[0, 0], [0, 0]], [[0, 0], [2, 2760], [0, 3600]]] + [[[0, 0], [0, 0]]] * 6
+    bad = [[[0, 0], [0, 0]], [[0, 0], [3, 2760], [0, 3600]]] + [[[0, 0], [0, 0]]] * 6
+    assert post(parent, "adopt", version=ver(key), plan=plan).status_code == 403
+    assert post(key, "adopt", version=ver(key) - 1, plan=plan, moves=[[2, 1]], down=[0]).status_code == 409
+    assert post(key, "adopt", version=ver(key), plan=bad, moves=[[2, 1]], down=[0]).status_code == 409
+    # A rejected plan leaves every pupil at their stop.
+    assert {p["stop"] for p in read(key).json()["pupils"]} == {1, 2}
+    assert post(key, "adopt", version=ver(key), plan=plan, moves=[[2, 1]], down=[0]).status_code == 200
+    admin = read(key).json()
+    assert admin["fleet"][0]["status"] == "In maintenance"
+    assert admin["fleet"][1]["riders"] == 2
+    assert admin["usual"]["1"] == "07:31"
+    assert admin["replanned"]["reason"] == "schedule applied by admin"
+    family = read(parent).json()
+    assert family["bus"]["number"] == "Bus 02" and family["stop"]["time"] == "07:31"
+    assert family["child"]["events"][0]["text"].startswith(
+        "New schedule from school · Bus 02 · 07:31 · S0 · was Bus 0"
+    )
+    notice = read(driver).json()["notice"]
+    assert notice["text"] == "New schedule from school · 1 stops · 2 riders · first pickup 07:31"

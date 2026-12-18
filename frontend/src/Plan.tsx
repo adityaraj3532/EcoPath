@@ -29,8 +29,8 @@ import {
   type Route,
 } from "./planning";
 import { reg, type Records } from "./records";
-import { useLive } from "./Portals";
-import { WINDOW } from "./dispatch";
+import { useLive, liveKey } from "./Portals";
+import { WINDOW, dispatch } from "./dispatch";
 import { Download, Play, Pause, RefreshCw, Search, UserX } from "lucide-react";
 type Point = [number, number];
 function point(n: number): Point {
@@ -285,7 +285,7 @@ export function Planner({
     after = valid && summary(valid.plan, data);
   const people = s.demand.reduce((a, n) => a + n, 0),
     usualPeople = usual.demand.reduce((a, n) => a + n, 0);
-  function applyPlan() {
+  async function applyPlan() {
     if (
       !valid ||
       // Plans may have widened the pickup window when 15 minutes did not fit.
@@ -317,6 +317,37 @@ export function Planner({
         stop.time = clock(t);
       }),
     );
+    // Send the schedule to today's live session first, so students, parents
+    // and drivers see their new bus, stop and time in their portals.
+    let shared = "";
+    if (live?.published && live.pupils) {
+      const moves: [number, number][] = [];
+      if (merged)
+        live.pupils.forEach((p) => {
+          const n = roads.ids.indexOf(p.stop);
+          if (n > 0 && merged.into[n - 1] !== n)
+            moves.push([p.id, roads.ids[merged.into[n - 1]]]);
+        });
+      try {
+        await dispatch(liveKey(), {
+          action: "adopt",
+          plan: valid.plan,
+          moves,
+          down,
+          version: live.version,
+        });
+        shared =
+          " Every student, parent and driver portal now shows the new bus, stop and time.";
+      } catch (e) {
+        M(
+          "Not applied: " +
+            String(e).replace("Error: ", "") +
+            ". The portals keep the current schedule.",
+        );
+        N("");
+        return;
+      }
+    }
     const error = save(next);
     if (!error) {
       A(true);
@@ -324,7 +355,7 @@ export function Planner({
       Again((n) => n + 1);
     }
     M(error);
-    N(error ? "" : "Assignments updated. Review the new schedule under Routes.");
+    N(error ? "" : "Assignments updated." + shared + " Review the new schedule under Routes.");
   }
   // Admin edits clear the last confirmation; the automatic re-plan does not.
   const change = (next: typeof tomorrow) => {
