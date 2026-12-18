@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { fleet } from "./fleet";
 import {
   Pause,
   Play,
@@ -60,9 +59,11 @@ function Controls({ paused, toggle }: { paused: boolean; toggle: () => void }) {
   );
 }
 export function Network({
+  fleet,
   selected,
   pick,
 }: {
+  fleet: import("./records").Records["buses"];
   selected: number;
   pick: (i: number) => void;
 }) {
@@ -140,42 +141,50 @@ export function Network({
           fill="none"
           d="M-100 60L310 310H1000M-50 286L980 0M496 -100L330 600M572 -10L934 420"
         />
-        {fleet.map((b, i) => (
-          <g key={i} opacity={selected < 0 || selected === i ? 1 : 0.16}>
-            <text
-              x={[165, 490, 740, 756, 640, 307, 137, 109][i]}
-              y={[46, 80, 55, 220, 325, 340, 290, 142][i]}
-              fill="#576362"
-              fontSize="16"
-              fontWeight="600"
-            >
-              {b.area}
-            </text>
-            <path d={b.path} stroke="white" strokeWidth="10" fill="none" />
-            <path
-              d={b.path}
-              stroke={b.color}
-              strokeWidth="5.5"
-              strokeLinejoin="round"
-              fill="none"
-            />
-            <g
-              style={{
-                offsetPath: 'path("' + b.path + '")',
-                offsetRotate: "0deg",
-                animation: "trip " + (22 + i * 2) + "s linear infinite",
-                animationDelay: "-" + (4 + (i % 3) * 3) + "s",
-                animationPlayState: paused ? "paused" : "running",
-                pointerEvents: "all",
-                cursor: "pointer",
-              }}
-              onClick={() => pick(i)}
-            >
-              <circle r="20" fill={b.color} stroke="white" strokeWidth="4" />
-              <BusFront x="-11" y="-11" size={22} color="white" />
-            </g>
-          </g>
-        ))}
+        {fleet.map(
+          (b, i) =>
+            b.active && (
+              <g key={i} opacity={selected < 0 || selected === i ? 1 : 0.16}>
+                <text
+                  x={[165, 490, 740, 756, 640, 307, 137, 109][i]}
+                  y={[46, 80, 55, 220, 325, 340, 290, 142][i]}
+                  fill="#576362"
+                  fontSize="16"
+                  fontWeight="600"
+                >
+                  {b.area}
+                </text>
+                <path d={b.path} stroke="white" strokeWidth="10" fill="none" />
+                <path
+                  d={b.path}
+                  stroke={b.color}
+                  strokeWidth="5.5"
+                  strokeLinejoin="round"
+                  fill="none"
+                />
+                <g
+                  style={{
+                    offsetPath: 'path("' + b.path + '")',
+                    offsetRotate: "0deg",
+                    animation: "trip " + (22 + i * 2) + "s linear infinite",
+                    animationDelay: "-" + (4 + (i % 3) * 3) + "s",
+                    animationPlayState: paused ? "paused" : "running",
+                    pointerEvents: "all",
+                    cursor: "pointer",
+                  }}
+                  onClick={() => pick(i)}
+                >
+                  <circle
+                    r="20"
+                    fill={b.color}
+                    stroke="white"
+                    strokeWidth="4"
+                  />
+                  <BusFront x="-11" y="-11" size={22} color="white" />
+                </g>
+              </g>
+            ),
+        )}
         <circle
           cx="464"
           cy="188"

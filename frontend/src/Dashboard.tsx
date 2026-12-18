@@ -23,7 +23,8 @@ import {
   CartesianGrid,
 } from "recharts";
 import { Network } from "./Network";
-import { fleet, students } from "./fleet";
+import { useRecords, derive } from "./records";
+import { Manage } from "./Manage";
 const tabs = [
   "Overview",
   "Students",
@@ -43,11 +44,14 @@ const icons = [
 export function Dashboard({ exit }: { exit: () => void }) {
   const [page, go] = useState(0),
     [selected, pick] = useState(-1),
-    [query, search] = useState(""),
     [metric, change] = useState("Distance (km)"),
     [price, cost] = useState(90),
     [days, period] = useState(1);
-  const fuel = fleet.reduce((s, b) => s + b.km / b.mileage, 0);
+  const { data, save, warning } = useRecords();
+  const { buses: fleet, pupils: students } = derive(data);
+  const active = fleet.filter((b) => b.active),
+    capacity = active.reduce((n, b) => n + b.seats, 0);
+  const fuel = active.reduce((s, b) => s + b.km / b.mileage, 0);
   const cards = [
     {
       name: "Students",
@@ -59,15 +63,15 @@ export function Dashboard({ exit }: { exit: () => void }) {
     },
     {
       name: "Active buses",
-      value: fleet.length,
-      sub: "256 seats available in total",
+      value: active.length,
+      sub: capacity + " seats in service",
       icon: BusFront,
       to: 2,
       color: "#5265d9",
     },
     {
       name: "Trip distance",
-      value: "128 km",
+      value: active.reduce((n, b) => n + b.km, 0) + " km",
       sub: "Morning pickup",
       icon: Route,
       to: 3,
@@ -142,6 +146,7 @@ export function Dashboard({ exit }: { exit: () => void }) {
               Morning pickup · Noida
             </span>
           </div>
+          {warning && <p role="alert">{warning}</p>}
           {!page && (
             <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
               {cards.map((c) => (
@@ -181,7 +186,7 @@ export function Dashboard({ exit }: { exit: () => void }) {
                     <strong>Route playback</strong>
                     {filters}
                   </div>
-                  <Network selected={selected} pick={pick} />
+                  <Network fleet={fleet} selected={selected} pick={pick} />
                   {selected >= 0 && (
                     <div className="row">
                       {fleet[selected].area} · {fleet[selected].km} km ·{" "}
@@ -194,7 +199,11 @@ export function Dashboard({ exit }: { exit: () => void }) {
               <section className="panel">
                 <div className="row">
                   <strong>Fleet occupancy</strong>
-                  <b>78.1%</b>
+                  <b>
+                    {capacity
+                      ? ((100 * students.length) / capacity).toFixed(1) + "%"
+                      : "No service"}
+                  </b>
                 </div>
                 <div className="px-4 pb-3">
                   {fleet.map((b, i) => (
@@ -213,7 +222,10 @@ export function Dashboard({ exit }: { exit: () => void }) {
                         className="rounded-full size-2.5"
                         style={{ background: b.color }}
                       />
-                      <b>{b.id}</b>
+                      <b>
+                        {b.id}
+                        {!b.active ? " · Off" : ""}
+                      </b>
                       {page !== 0 && <span>{b.area}</span>}
                       <span className="flex-1 bg-gray-100 rounded-full h-2">
                         <span
@@ -232,41 +244,14 @@ export function Dashboard({ exit }: { exit: () => void }) {
               </section>
             </div>
           )}
-          {page === 1 && (
-            <section className="panel">
-              <div className="row flex-wrap">
-                <input
-                  placeholder="Search student or sector"
-                  className="min-w-40"
-                  value={query}
-                  onChange={(e) => search(e.target.value)}
-                />
-                {filters}
-              </div>
-              {students
-                .filter(
-                  (s) =>
-                    (selected < 0 || fleet[selected] === s.bus) &&
-                    (s.name + s.bus.area)
-                      .toLowerCase()
-                      .includes(query.toLowerCase()),
-                )
-                .map((s) => (
-                  <div key={s.name} className="row border-t border-gray-100">
-                    <b>{s.name}</b>
-                    {s.bus.area} · Stop {s.stop}
-                    <button
-                      onClick={() => {
-                        pick(fleet.indexOf(s.bus));
-                        go(3);
-                      }}
-                    >
-                      {s.bus.id} ↗
-                    </button>
-                  </div>
-                ))}
-              <p className="p-4">End of matching records</p>
-            </section>
+          {(page === 1 || page === 2) && (
+            <Manage
+              data={data}
+              page={page}
+              selected={selected}
+              pick={pick}
+              save={save}
+            />
           )}
           {[0, 4, 5].includes(page) && (
             <div className="grid xl:grid-cols-[1.85fr_1fr] gap-5">
@@ -286,7 +271,7 @@ export function Dashboard({ exit }: { exit: () => void }) {
                 <ResponsiveContainer width="100%" height={220}>
                   <BarChart
                     margin={{ right: 24 }}
-                    data={fleet.map((b) => ({
+                    data={active.map((b) => ({
                       bus: b.id,
                       [metric]: +(
                         metric.startsWith("D")

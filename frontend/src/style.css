@@ -112,3 +112,39 @@ button {
     transform: scaleX(0);
   }
 }
+.record {
+  @apply grid grid-cols-2 md:flex items-center text-left w-full gap-2 px-4 py-4 border-t border-gray-100 hover:bg-emerald-50 transition;
+}
+.record b {
+  padding-left: 10px;
+  flex: 1.4;
+  overflow-wrap: anywhere;
+}
+.record span {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.manage dialog {
+  margin: auto;
+  width: min(92vw, 430px);
+  padding: 24px;
+  border-radius: 20px;
+  color: #103e34;
+}
+.manage dialog::backdrop {
+  background: #06282180;
+  backdrop-filter: blur(3px);
+}
+.manage dialog input:not([type="checkbox"]),
+.manage dialog select {
+  display: block;
+  max-width: 100%;
+  width: 100%;
+  border: 1px solid #cedad5;
+  padding: 11px;
+  border-radius: 10px;
+  margin-top: 6px;
+}
+.action {
+  @apply bg-emerald-700 text-white flex gap-2 items-center py-3 px-4 rounded-xl hover:bg-emerald-800 transition;
+}

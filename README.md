@@ -1,6 +1,6 @@
 # EcoRoute · PS16
 
-Phase 2 includes an animated entry screen and a synthetic transport dashboard. Open /#demo or choose Explore demo. The eight simulated paths are schematic, with fixture distances independent of the illustration. Fuel is the sum of each trip distance divided by bus mileage. Estimated tailpipe CO₂ assumes 2.68 kg per litre. Routing, optimization and persistent student management are pending. Admin sign-in remains separate from demo data.
+Phase 3 includes an animated entry screen and a synthetic transport dashboard. Open /#demo or choose Explore demo. The eight simulated paths are schematic, with fixture distances independent of the illustration. Fuel is the sum of each trip distance divided by bus mileage. Estimated tailpipe CO₂ assumes 2.68 kg per litre. Routing, optimization and server-side editing are pending. Admin sign-in remains separate from demo data.
 
 ## Windows and offline playback
 
@@ -42,3 +42,11 @@ Run `.venv/bin/python -m pytest -q` from the root and `npm run build` inside fro
 Open EcoRoute.code-workspace and allow automatic tasks only if you trust the repository. With Python 3 and Git on PATH the task checks origin/main every minute while this workspace is open. It fast-forwards a clean main branch, skips local file changes and refuses divergent history. Save editor buffers first because Git cannot see unsaved edits. No dependencies are installed. Run Tasks > Terminate Task to stop it or open the plain folder without the workspace. You can also run python scripts/sync.py manually.
 
 Open EcoRoute.html in a browser for the bundled offline dashboard. Refresh after updates. To refresh this copy before publishing a dashboard change, build frontend and copy frontend/dist/index.html to EcoRoute.html.
+
+## Transport records
+
+In Explore demo, use Students to add, edit, reassign, archive or restore synthetic pupils. Pickup stops supports adding and editing names, buses and planned times. Fleet lets you edit the eight predefined buses. Remove all assignments before placing a bus in maintenance. Planned times are checked for conflicts on the same bus and the 06:45–08:05 window. Road travel times and route feasibility are not yet checked.
+
+Demo edits are stored locally per browser origin when available. Use one tab and synthetic records only. Reset demo discards local edits. Downloaded HTML includes the original fixtures, not your changes. The FastAPI demo endpoint also returns initial totals only.
+
+Apply SQL migrations in filename order to a fresh local Supabase instance. Optional supabase/seed.sql creates a separate synthetic school with 200 students. The database tables allow scoped admin reads only. The demo does not write to Supabase.
