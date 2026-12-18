@@ -83,7 +83,7 @@ export function Planner({
   const pupils = data.pupils.filter((p) => !p.archived);
   // Absences come only from parents cancelling a ride in their portal.
   const live = useLive(scope);
-  const reported = live?.pupils?.filter((p) => p.cancelled) ?? [];
+  const reported = live?.pupils?.filter((p) => !p.present || p.status === "Absent") ?? [];
   const absent = optimize
     ? reported.map((p) => p.id).filter((id) => pupils.some((p) => p.id === id))
     : [];
@@ -502,7 +502,7 @@ export function Planner({
           <section className="panel p-5 grid gap-3">
             <div className="flex flex-wrap justify-between gap-3 items-center">
               <div>
-                <strong>Absences reported by parents</strong>
+                <strong>Schedule absences</strong>
                 <p>
                   {live
                     ? reported.length
@@ -510,7 +510,7 @@ export function Planner({
                         " of " +
                         pupils.length +
                         " students absent for this schedule. Next-day routes publish at 10 PM IST."
-                      : "No parent absences for this schedule."
+                      : "No absences for this schedule."
                     : "Open the Admin portal once to start today’s session. Parents then report absences from their portal."}
                 </p>
               </div>

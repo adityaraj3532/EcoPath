@@ -9,8 +9,10 @@ import {
   Search,
   X,
 } from "lucide-react";
-import { derive, initial, reg, type Records, type Table } from "./records";
+import type { State, Action } from "./dispatch";
+import { validate, derive, initial, reg, type Records, type Table } from "./records";
 type Props = {
+  attendance?: { state?: State; busy: boolean; act: (a: Action) => Promise<State | undefined> };
   school?: boolean;
   data: Records;
   save: (d: Records) => string;
@@ -30,6 +32,7 @@ export function Manage({
   selected,
   pick,
   plan,
+  attendance,
 }: Props & { plan?: DriverPlan }) {
   const [filter, setFilter] = useState("All");
 
@@ -171,7 +174,7 @@ export function Manage({
       if (!fields.join(" ").toLowerCase().includes(query.toLowerCase().trim()))
         return null;
       return (
-        <button key={index} onClick={() => open(index)} className="record">
+        <button key={index} onClick={() => {setCurrent(false); open(index)}} className="record">
           <b style={{ borderLeft: "4px solid " + buses[bus].color }}>
             {fields[0]}
           </b>
@@ -195,7 +198,14 @@ export function Manage({
     if (issue) warn(issue);
     else open(undefined);
   }
-  function submit(form: FormData) {
+  const live = attendance?.state;
+  const child = live?.pupils.find(row => row.id === p?.id);
+  const [current, setCurrent] = useState(false);
+  const date = current ? live?.date : live?.nextDate;
+  const active = date === live?.date;
+  const locked = active && live?.trips.some(t => t !== "Ready");
+  const absent = child && (active ? !child.present || child.status === "Absent" : child.absence_date === date);
+  async function submit(form: FormData) {
     const next = structuredClone(data);
     const read = (k: string) => String(form.get(k) ?? "").trim();
     const name = read("name");
@@ -228,6 +238,20 @@ export function Manage({
         seats: +read("seats"),
         mileage: +read("mileage"),
       };
+    if (form.has("attendance") && live && child && attendance) {
+      const present = read("attendance") === "Present";
+      if (present === absent) {
+        const issue = validate(next);
+        if (issue) return warn(issue);
+        const result = await attendance.act({
+          action: "attendance", id: child.id, version: live.version,
+          pickup_date: date, present,
+        });
+        if (!result) return warn("Attendance could not be saved. Check the pickup date and trip status.");
+        if (name === p.name && read("grade") === p.grade && +read("stop") === p.stop)
+          return open(undefined);
+      }
+    }
     finish(next);
   }
   return (
@@ -425,6 +449,22 @@ export function Manage({
             )}
             {table === "pupils" && (
               <>
+                {p && !p.archived && (live && child ? <>
+                  {!live.cutoffClosed && <label>Pickup date
+                    <select value={date} onChange={e => setCurrent(e.target.value === live.date)}>
+                      <option value={live.nextDate}>Tomorrow · {live.nextDate}</option>
+                      <option value={live.date}>Today · {live.date}</option>
+                    </select>
+                  </label>}
+                  <label>Attendance · {date}
+                    <select key={date + String(absent)} name="attendance" disabled={locked}
+                      defaultValue={absent ? "Absent" : "Present"}>
+                      <option>Present</option>
+                      <option>Absent</option>
+                    </select>
+                  </label>
+                  {locked && <p>Attendance locked because trips have started.</p>}
+                </> : <p>{live ? "Student outside the active roster." : "Start attendance to edit pickup status."}</p>)}
                 <label>
                   Class
                   <input
@@ -568,7 +608,7 @@ export function Manage({
                 {error}
               </div>
             )}
-            <button className="action justify-center">
+            <button disabled={attendance?.busy} className="action justify-center">
               {table === "pupils" && p?.archived
                 ? "Restore student"
                 : "Save changes"}

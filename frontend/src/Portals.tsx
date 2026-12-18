@@ -626,7 +626,7 @@ function rideStatus(c: Child) {
 }
 function Transport({ s, act }: { s: State; act: Act }) {
   const c = s.child;
-  const absent = s.cutoffClosed ? !!c.cancelled : c.absence_date === s.nextDate;
+  const absent = s.cutoffClosed ? !c.present || c.status === "Absent" : c.absence_date === s.nextDate;
   const parent = s.role === "parent";
 
   return (
@@ -1179,6 +1179,7 @@ function Boarding({ s, bus, query }: { s: State; bus: number; query: string }) {
 }
 type Props = {
   studentsOnly?: boolean;
+  records?: (session: ReturnType<typeof useSession>) => React.ReactNode;
   data: Records;
   save: (next: Records) => string;
   manage: () => void;
@@ -1222,7 +1223,7 @@ export async function demoPortal(role: Exclude<Role, "admin">) {
   if (offline) offlineKey = "admin";
   return token;
 }
-export function Portals({ data, save, manage, scope, studentsOnly }: Props) {
+export function Portals({ data, save, manage, scope, studentsOnly, records }: Props) {
   const storage = "ecopath.kalyan.dispatch.v3." + scope;
   const store = scope === "demo" ? localStorage : sessionStorage;
   const [key, K] = useState(() => {
@@ -1232,7 +1233,16 @@ export function Portals({ data, save, manage, scope, studentsOnly }: Props) {
       return "";
     }
   });
-  const { state: s, act, error, warn, busy } = useSession(key);
+  useEffect(() => {
+    if (offline || scope !== "demo") return;
+    function syncSession(event: StorageEvent) {
+      if (event.key === storage) K(event.newValue || "");
+    }
+    window.addEventListener("storage", syncSession);
+    return () => window.removeEventListener("storage", syncSession);
+  }, [scope, storage]);
+  const session = useSession(key);
+  const { state: s, act, error, warn, busy } = session;
   const [childId, select] = useState(0),
     [bus, B] = useState(0),
     [query, Q] = useState(""),
@@ -1272,7 +1282,7 @@ export function Portals({ data, save, manage, scope, studentsOnly }: Props) {
   }
   if (preview) return <Family token={preview} back={() => V("")} />;
   if (studentsOnly && !s)
-    return (
+    return (<>
       <section className="panel p-5 grid gap-3">
         <strong>Absent students & parent boarding requests</strong>
         {key && !error ? (
@@ -1290,7 +1300,7 @@ export function Portals({ data, save, manage, scope, studentsOnly }: Props) {
             </button>
           </>
         )}
-      </section>
+      </section>{records?.(session)}</>
     );
   if (!s)
     return (
@@ -1363,7 +1373,7 @@ export function Portals({ data, save, manage, scope, studentsOnly }: Props) {
     vehicle_cost: perBus,
     window: WINDOW,
   };
-  const absences = s.pupils.filter((p) => p.status === "Absent" || p.cancelled);
+  const absences = s.pupils.filter((p) => !p.present || p.status === "Absent" || p.cancelled);
   const baseline = orders(roster, scenario).map((p) => schedule(p, scenario));
   const valid = result?.version === s.version ? result : undefined;
   async function solve() {
@@ -1467,10 +1477,14 @@ export function Portals({ data, save, manage, scope, studentsOnly }: Props) {
     }
   }
   if (studentsOnly) {
+    const reports = s.pupils.flatMap(p => [
+      ...(p.cancelled ? [{p, date:s.date}] : []),
+      ...(p.absence_date === s.nextDate && !p.absence_source ? [{p, date:s.nextDate}] : []),
+    ]);
     const requests = s.pupils.filter((p) => p.request?.origin === "parent");
     const stopName = (id: number) =>
       s.stops.find((stop) => stop.id === id)?.name ?? "Unassigned";
-    return (
+    return (<>
       <fieldset className="portal grid gap-4 min-w-0" disabled={busy}>
         {error && <p role="alert">{error}</p>}
         {msg && <p role="status">{msg}</p>}
@@ -1513,9 +1527,15 @@ export function Portals({ data, save, manage, scope, studentsOnly }: Props) {
             </div>
           </section>
           <section className="panel p-5 min-w-0">
-            <strong>Parent boarding requests · {requests.length}</strong>
-            {!requests.length && <p>No pending boarding changes.</p>}
+            <strong>Parent requests · {requests.length + reports.length}</strong>
+            {!requests.length && !reports.length && <p>No absence reports or pending boarding changes.</p>}
             <div className="max-h-96 overflow-auto">
+              {reports.map(({p,date}) => (
+                <div className="py-2" key={p.id + date}>
+                  <b>{p.name} · {reg(p.id)}</b>
+                  <p>Absence recorded · {date} · {stopName(p.stop)}</p>
+                </div>
+              ))}
               {requests.map((p) => (
                 <div className="py-2" key={p.request!.uid + "-" + p.id}>
                   <p>
@@ -1527,7 +1547,7 @@ export function Portals({ data, save, manage, scope, studentsOnly }: Props) {
             </div>
           </section>
         </div>
-      </fieldset>
+      </fieldset>{records?.(session)}</>
     );
   }
   const link = location.href.split("#")[0] + "#portal/" + invite;

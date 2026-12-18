@@ -191,6 +191,16 @@ def test_bus_status_stops_and_parent_cancel(monkeypatch):
     assert read(parent).json()["child"]["status"] == "Waiting"
     assert report("Waiting").status_code == 200
     assert report("Absent").status_code == 200
+    admin = read(key).json()
+    assert admin["pupils"][0]["absence_date"] == "2026-12-19"
+    fields = dict(id=1, pickup_date="2026-12-19", version=admin["version"])
+    assert post(parent, "attendance", present=True, **fields).status_code == 403
+    assert post(key, "attendance", present=True, **fields).status_code == 200
+    assert "absence_date" not in read(parent).json()["child"]
+    assert post(key, "attendance", present=False, **fields).status_code == 200
+    assert read(parent).json()["child"]["absence_source"] == "Admin"
+    assert report("Waiting").status_code == 200
+    assert report("Absent").status_code == 200
     now = now.replace(hour=22, minute=0)
     dispatch.nightly_tick()
     assert report("Waiting").status_code == 409
@@ -207,9 +217,17 @@ def test_bus_status_stops_and_parent_cancel(monkeypatch):
     assert read(key).json()["version"] == admin["version"]
     assert read(parent).json()["child"]["status"] == "Absent"
 
+    fields["version"] = admin["version"]
+    assert post(key, "attendance", present=True, **fields).status_code == 200
+    assert read(parent).json()["child"]["status"] == "Waiting"
+    fields["version"] = read(key).json()["version"]
+    assert post(key, "attendance", present=False, **fields).status_code == 200
+    fields["version"] = read(key).json()["version"]
+
     # Driver marks stops; only while the trip is active.
     assert post(driver, "stopdone", stop=0, status="Completed").status_code == 409
     assert post(driver, "begin").status_code == 200
+    assert post(key, "attendance", present=True, **fields).status_code == 409
     assert read(key).json()["fleet"][0]["status"] == "On route"
     assert post(driver, "stopdone", stop=1, status="Completed").status_code == 409
     assert post(driver, "stopdone", stop=0, status="Completed").status_code == 200

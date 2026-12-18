@@ -54,6 +54,7 @@ class Command(Model):
     pickup_date: str = ""
     action: Literal[
         "invite",
+        "attendance",
         "mark",
         "publish",
         "submit",
@@ -127,9 +128,12 @@ def advance(d):
         p.update(present=True, status="Waiting", events=[])
         for field in ("near", "cancelled", "footprint"):
             p.pop(field, None)
+        source = p.pop("absence_source", "Parent")
         if p.pop("absence_date", None) == day:
-            p.update(status="Absent", cancelled=True)
-            log(p, f"Parent reported absence for {day}")
+            p.update(status="Absent")
+            if source == "Parent":
+                p["cancelled"] = True
+            log(p, f"{source} reported absence for {day}")
     replan(d, "10 PM schedule · " + day)
     at = int(time() * 1000)
     for bus in range(10):
@@ -626,7 +630,7 @@ def act(cmd: Command, x_dispatch: str = Header(), school: dict | None = Depends(
             raise HTTPException(403, "Simulation disabled during school dispatch")
         a = cmd.action
         allowed = {
-            "admin": ["invite", "mark", "publish", "adopt", "review", "close", "busstatus"],
+            "admin": ["invite", "attendance", "mark", "publish", "adopt", "review", "close", "busstatus"],
             "driver": ["gps", "stop", "ride", "begin", "end", "report", "stopdone"],
             "student": ["submit"],
             "parent": ["submit", "cancel"],
@@ -724,12 +728,33 @@ def act(cmd: Command, x_dispatch: str = Header(), school: dict | None = Depends(
                     at=int(time() * 1000),
                 ),
             )
+        if a == "attendance":
+            require(cmd.id in people and cmd.version == d["version"], "Refresh attendance and retry.")
+            p = people[cmd.id]
+            if cmd.pickup_date == d["date"]:
+                require(all(t == "Ready" for t in d["trips"]), "Roster locked after trips start.")
+                p.update(present=True, status="Waiting" if cmd.present else "Absent")
+                p.pop("cancelled", None)
+                d["published"] = False
+                d["version"] += 1
+                replan(d, "attendance changed")
+            else:
+                require(cmd.pickup_date == tomorrow() and now_ist().hour < 22)
+                if cmd.present:
+                    p.pop("absence_date", None)
+                    p.pop("absence_source", None)
+                else:
+                    p.update(absence_date=cmd.pickup_date, absence_source="Admin")
+            text = f"Admin marked {'present' if cmd.present else 'absent'} for {cmd.pickup_date}"
+            log(p, text)
+            d["audit"].insert(0, dict(child=cmd.id, text=text, at=int(time()*1000)))
         if a == "cancel":
             now = now_ist()
             require(now.hour < 22 and cmd.pickup_date == (now.date() + timedelta(days=1)).isoformat(),
                     "Changes close at 10 PM IST the night before pickup.")
             require(cmd.status in ("Absent", "Waiting"))
             p = people[i]
+            p.pop("absence_source", None)
             if cmd.status == "Absent":
                 p["absence_date"] = cmd.pickup_date
                 text = f"Parent reported absence for {cmd.pickup_date}"

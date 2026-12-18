@@ -572,15 +572,19 @@ export function Dashboard({
             {page === 1 && (
               <Portals
                 studentsOnly
+                records={(attendance) => <>
+                  <Import data={data} save={save} />
+                  <Manage school={!!admin} attendance={attendance} data={data}
+                    page={page} selected={selected} pick={pick} save={save} />
+                </>}
                 data={data}
                 save={save}
                 manage={() => go(1)}
                 scope={admin ? "school." + admin.id : "demo"}
               />
             )}
-            {page === 1 && <Import data={data} save={save} />}
             {page === 7 && <Drivers scope={admin ? "school." + admin.id : "demo"} data={data} page={page} selected={selected} pick={pick} save={save}/>}
-            {(page === 1 || page === 2) && (
+            {page === 2 && (
               <Manage school={!!admin}
                 data={data}
                 page={page}
