@@ -137,3 +137,62 @@ def test_admin_authorization_and_seats():
     assert state["child"]["stop"] == 1
     assert state["choices"][1]["available"] == state["metrics"]["available"] == 1
     post(key, "close")
+
+
+def test_bus_status_stops_and_parent_cancel():
+    roster = dict(
+        seats=[2] * 8,
+        drivers=[f"D{n}" for n in range(8)],
+        phones=["+91 98100 00000"] * 8,
+        pupils=[dict(id=i, name=f"P{i}", grade="5", stop=0) for i in (1, 2)],
+        stops=[dict(id=i, name=f"S{i}", time="07:30", bus=i) for i in range(2)],
+    )
+    key = client.post(path, json=roster).json()["key"]
+    parent = post(key, "invite", role="parent", id=1).json()["token"]
+    driver = post(key, "invite", role="driver", id=0).json()["token"]
+    assert post(parent, "cancel", status="Absent").status_code == 409
+    assert post(key, "mark", ids=[1, 2], present=True, version=0).status_code == 200
+    state = read(parent).json()
+    assert state["bus"]["driver"] == "D0" and state["bus"]["phone"]
+    assert [s["name"] for s in state["route"]] == ["S0"]
+
+    # Admin sets a later departure; parents see it.
+    assert post(parent, "busstatus", id=0).status_code == 403
+    assert (
+        post(
+            key, "busstatus", id=0, bus_status="Scheduled later", departs="07:40"
+        ).status_code
+        == 200
+    )
+    assert read(parent).json()["bus"]["departs"] == "07:40"
+
+    # Parent cancels before publishing: the plan no longer needs child 1.
+    assert post(parent, "cancel", status="Absent").status_code == 200
+    assert read(parent).json()["child"]["status"] == "Absent"
+    assert read(key).json()["fleet"][0]["riders"] == 1
+    plan = [[[0, 0], [1, 2700], [0, 3600]]] + [[[0, 0], [0, 0]]] * 7
+    assert post(key, "publish", version=2, plan=plan).status_code == 200
+    assert read(key).json()["fleet"][1]["status"] == "Not needed today"
+
+    # Restoring keeps the route: child 2 shares the stop and a seat is free.
+    assert post(parent, "cancel", status="Waiting").status_code == 200
+    assert read(key).json()["published"]
+
+    # Driver marks stops; only while the trip is active.
+    assert post(driver, "stopdone", stop=0, status="Completed").status_code == 409
+    assert post(driver, "begin").status_code == 200
+    assert read(key).json()["fleet"][0]["status"] == "On route"
+    assert post(driver, "stopdone", stop=1, status="Completed").status_code == 409
+    assert post(driver, "stopdone", stop=0, status="Completed").status_code == 200
+    assert read(parent).json()["route"][0]["done"]
+    assert post(driver, "stopdone", stop=0, status="Awaiting").status_code == 200
+    assert not read(driver).json()["route"][0]["done"]
+
+    # Parent can still cancel before boarding, but not restore once moving.
+    assert post(parent, "cancel", status="Absent").status_code == 200
+    assert post(parent, "cancel", status="Waiting").status_code == 409
+    assert post(driver, "ride", id=2).status_code == 200
+    assert post(driver, "ride", id=2, status="Arrived at school").status_code == 200
+    assert post(driver, "end").status_code == 200
+    assert read(key).json()["fleet"][0]["status"] == "Completed"
+    post(key, "close")

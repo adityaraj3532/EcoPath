@@ -18,6 +18,9 @@ class Scenario(BaseModel):
     times: list[int] = Field(min_length=38, max_length=38)
     traffic: float = Field(ge=1, le=2.2)
     limit: int = Field(ge=30, le=60)
+    # Metres-equivalent charged for every bus that leaves the depot. A positive
+    # value makes the solver consolidate pickups onto fewer buses.
+    vehicle_cost: int = Field(default=0, ge=0, le=100000)
 
 
 def solve(s: Scenario):
@@ -53,6 +56,8 @@ def optimize(s):
         return s.demand[node(i) - 1] if node(i) else 0
 
     routing.SetArcCostEvaluatorOfAllVehicles(routing.RegisterTransitCallback(distance))
+    if s.vehicle_cost:
+        routing.SetFixedCostOfAllVehicles(s.vehicle_cost)
     routing.AddDimensionWithVehicleCapacity(
         routing.RegisterUnaryTransitCallback(load), 0, s.seats, True, "Seats"
     )

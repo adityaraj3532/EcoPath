@@ -37,6 +37,7 @@ import {
 import { Network } from "./Network";
 import { useRecords, derive, type Admin } from "./records";
 import { Manage } from "./Manage";
+import { FleetTable } from "./Fleet";
 const tabs = [
   "Overview",
   "Students",
@@ -400,6 +401,15 @@ export function Dashboard({
                 </div>
               </section>
             </div>
+          )}
+          {page === 2 && (
+            <FleetTable
+              data={data}
+              pick={(i) => {
+                pick(i);
+                go(3);
+              }}
+            />
           )}
           {page === 1 && <Import data={data} save={save} />}
           {(page === 1 || page === 2) && (

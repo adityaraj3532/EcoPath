@@ -225,3 +225,34 @@ html[data-theme="dark"] {
     background-image: none !important;
   }
 }
+html[data-theme="dark"] {
+  table.data th {
+    color: var(--muted);
+    border-color: var(--edge);
+  }
+  table.data td {
+    border-color: #213c38;
+  }
+  table.data tr.mine td {
+    background: #3a3220;
+  }
+  .facts > div {
+    background: #0e211f;
+  }
+  .chip.go {
+    background: #1f4c3d;
+    color: #a6f3d2 !important;
+  }
+  .chip.later {
+    background: #46371f;
+    color: #ffda87 !important;
+  }
+  .chip.plan {
+    background: #26315a;
+    color: #c2cdff !important;
+  }
+  .chip.off {
+    background: #2a3634;
+    color: #b8c7c3 !important;
+  }
+}

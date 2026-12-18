@@ -823,3 +823,92 @@ button:hover .lucide-arrow-up-right {
   width: 100%;
   border-bottom: 1px solid #aacbc1;
 }
+.busPin {
+  width: 30px;
+  height: 30px;
+  font-weight: 850;
+}
+table.data {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+table.data th {
+  text-align: left;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #5b6f69;
+  padding: 8px;
+  border-bottom: 1px solid #d6e7e0;
+  white-space: nowrap;
+}
+table.data td {
+  padding: 8px;
+  border-bottom: 1px solid #edf3f0;
+  vertical-align: middle;
+}
+table.data tr.mine td {
+  background: #fff4e3;
+}
+table.data select {
+  margin: 0 !important;
+  padding: 6px !important;
+  min-width: 140px;
+}
+table.data input[type="time"] {
+  margin: 0 !important;
+  padding: 6px !important;
+  width: 110px !important;
+}
+.chip {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 750;
+  white-space: nowrap;
+  border: 1px solid transparent;
+}
+.portal button.chip {
+  cursor: pointer;
+}
+.chip.go {
+  background: #d8f5e6;
+  color: #05603f !important;
+}
+.chip.done {
+  background: #0a8f63;
+  color: white !important;
+}
+.chip.later {
+  background: #fff0cc;
+  color: #8a5300 !important;
+}
+.chip.plan {
+  background: #e4ecff;
+  color: #2b46a8 !important;
+}
+.chip.off {
+  background: #eceff0;
+  color: #5b6668 !important;
+}
+.facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 10px;
+}
+.facts > div {
+  display: grid;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #f1f8f5;
+}
+table.data button {
+  white-space: nowrap;
+}
+/* The sign-in layout caps second children at 448px; portal panels need full width. */
+#root > main.portal section > div:nth-child(2) {
+  max-width: none;
+}

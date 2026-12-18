@@ -154,3 +154,43 @@ export function local(s: Scenario, base: Plan) {
     );
   return candidates.sort((a, b) => cost(a) - cost(b))[0];
 }
+/** Buses that leave the depot in a plan. */
+export const used = (plan: Plan) => plan.filter((r) => r.length > 2).length;
+/** Metres-equivalent charged per bus in service when consolidating routes. */
+export const perBus = 15000;
+// Offline fleet reduction: greedily park the lightest bus while a feasible
+// plan exists and distance plus per-bus cost improves.
+export function lean(s: Scenario, base: Plan) {
+  const score = (p: Plan) =>
+    p.reduce((a, r) => a + distance(r), 0) * 1000 + perBus * used(p);
+  let best = local(s, base),
+    seats = s.seats.slice();
+  for (let improved = true; improved;) {
+    improved = false;
+    const order = best
+      .map((r, bus) => ({
+        bus,
+        load: load(
+          r.map((p) => p[0]),
+          s,
+        ),
+      }))
+      .filter((o) => o.load)
+      .sort((a, b) => a.load - b.load);
+    for (const { bus } of order) {
+      const trial = seats.map((n, i) => (i === bus ? 0 : n));
+      const demand = s.demand.reduce((a, n) => a + n, 0);
+      if (trial.reduce((a, n) => a + n, 0) < demand) continue;
+      try {
+        const plan = local({ ...s, seats: trial }, best);
+        if (!check(plan, s) && score(plan) < score(best)) {
+          best = plan;
+          seats = trial;
+          improved = true;
+          break;
+        }
+      } catch {}
+    }
+  }
+  return best;
+}
