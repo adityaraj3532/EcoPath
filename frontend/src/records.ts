@@ -11,7 +11,7 @@ export const initial = {
     notes: "",
   })),
   stops: fleet.flatMap((b, bus) =>
-    Array.from({ length: Math.ceil(b.riders / 6) }, (_, i) => ({
+    Array.from({ length: b.stops }, (_, i) => ({
       id: bus * 100 + i,
       bus,
       name: b.area + " · Stop " + (i + 1),
@@ -30,7 +30,8 @@ export type Records = typeof initial;
 /** Synthetic registration number derived from the record id. */
 export const reg = (id: number) => "EP26-" + String(id).padStart(4, "0");
 export type Table = keyof Records;
-const key = "ecoroute.demo.v3";
+// v4: the 140-student demo; older saves held 200 students.
+const key = "ecoroute.demo.v4";
 function load() {
   try {
     const saved = JSON.parse(localStorage.getItem(key) || "null") as Records;

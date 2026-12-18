@@ -4,7 +4,7 @@
 
 The existing Windows bundle and workspace keep their EcoRoute filenames for compatibility.
 
-A hackathon demonstration of school pickup planning and carbon reduction in Noida. Uses **synthetic records only**. Includes 200 pupils, eight diesel buses, 38 shared pickup stops and a school. The solver and route comparison are functional. Operations, school approvals, pupil identities and traffic are simulated.
+A hackathon demonstration of school pickup planning and carbon reduction in Noida. Uses **synthetic records only**. Includes 140 pupils (routes about 60% full, as fixed school routes often run), eight diesel buses, 38 shared pickup stops and a school. The solver and route comparison are functional. Operations, school approvals, pupil identities and traffic are simulated.
 
 ## Start on Windows
 
@@ -40,7 +40,7 @@ Visit http://127.0.0.1:8000/#demo and http://127.0.0.1:8000/docs. Use an approve
 - **Admin portal** — bus table with driver, contact and status (Scheduled, On route or Scheduled later with a departure time), a student table with registration number, assigned bus and boarding status (waiting at stop, boarded, arrived, absent or ride cancelled), and **Use fewest buses**, which consolidates present students onto as few buses as capacity and pickup windows allow and compares buses, seat use, distance and CO₂ with the current assignment. Unused buses show as "Not needed today".
 - **Fleet** — register of route, total, assigned and free seats, availability and next service date per bus. Edit driver contact, service date and maintenance notes from the bus list. Contact and maintenance fields are kept in browser storage only and are not yet part of the Supabase schema.
 
-- **Optimize** — the default goal is **Fewest buses and fuel**: the solver charges a fixed cost for every bus that leaves the depot, so pickups are consolidated while seat capacity, pickup windows and trip limits still hold. The result shows buses saved, diesel and rupees saved per morning, seat fill and CO₂ saved per day and per 220-day year. Choose **Shortest distance only** for the original behaviour. With all 200 demo students the default plan needs 7 of 8 buses and saves about 30 km and 4.9 L each morning.
+- **Optimize** — the default goal is **Fewest buses and fuel**: the solver charges a fixed cost for every bus that leaves the depot, so pickups are consolidated while seat capacity, pickup windows and trip limits still hold. The result shows buses saved, diesel and rupees saved per morning, seat fill and CO₂ saved per day and per 220-day year. Choose **Shortest distance only** for the original behaviour. With all 140 demo students the usual routes run all 8 buses (111 km, 18.2 L, 55% of seats filled); the optimized plan needs 5 buses and saves about 33 km and 5.7–6 L of diesel each morning (about 3.4 t CO₂ a year), with seats about 90% full.
 - **Find my bus** — students and parents detect their location (or use a demo location in Noida) to see the three nearest stops with walking distance, bus number, pickup time and free seats, and send "Assign me this bus" to the admin for approval. Coordinates stay on the device.
 - **Demo drive** — once a trip starts, the driver portal can simulate live GPS along the bus's road route. Stops are marked completed and waiting students boarded as the bus reaches them, and students and parents see the bus move and how many stops away it is. The demo session is shared between tabs of the same browser, so a driver tab and a student tab watch the same bus.
 

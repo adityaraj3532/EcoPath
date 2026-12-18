@@ -21,7 +21,11 @@ export const fleet = [
     "#608c28",
   ][i],
   seats: [32, 32, 35, 30, 30, 32, 35, 30][i],
-  riders: [28, 26, 31, 22, 25, 23, 26, 19][i],
+  // About 60% full, as fixed school routes often run: 140 students in all,
+  // which the optimizer fits on fewer buses.
+  riders: [20, 18, 22, 15, 18, 16, 18, 13][i],
+  // Pickup stops on each route (38 in all, matching the road network).
+  stops: [5, 5, 6, 4, 5, 4, 5, 4][i],
   km: [16, 14, 20, 18, 12, 15, 17, 16][i],
   mileage: [6, 6.2, 5.8, 6.5, 6.3, 6, 5.7, 6.4][i],
   path: [
@@ -39,7 +43,7 @@ export const students = fleet
   .flatMap((bus) =>
     Array.from({ length: bus.riders }, (_, i) => ({
       bus,
-      stop: 1 + Math.floor(i / 6),
+      stop: 1 + (i % bus.stops),
     })),
   )
   .map((s, i) => ({ ...s, name: "Student " + String(i + 1).padStart(3, "0") }));
