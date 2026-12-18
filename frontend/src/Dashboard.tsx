@@ -22,7 +22,7 @@ import { Count, Journey } from "./Journey";
 import { Fragment, useMemo, useState } from "react";
 import { ChevronRight, Clock, ShieldCheck } from "lucide-react";
 import { Chip } from "./Live";
-import type { Role } from "./dispatch";
+import {offline, type Role} from "./dispatch";
 import {
   Pause,
   Play,
@@ -657,7 +657,7 @@ export function Dashboard({
           </article>
           <footer className="footer">
             <span>© 2026 EcoPath · Smart School Mobility</span>
-            {import.meta.env.PROD && location.protocol !== "file:" && (
+            {import.meta.env.PROD && !offline && (
               <a href="/" download="EcoPath.html">
                 <Download size={14} /> Download offline demo
               </a>

@@ -22,7 +22,7 @@ import {
 } from "./planning";
 import { reg, type Records } from "./records";
 import { useLive, liveKey } from "./Portals";
-import { WINDOW, dispatch } from "./dispatch";
+import { WINDOW, dispatch, offline } from "./dispatch";
 import { Download, RefreshCw, Search, UserX } from "lucide-react";
 /** Buses the admin takes out for maintenance, kept on this device. */
 type Tomorrow = { down: number[] };
@@ -224,7 +224,7 @@ export function Planner({
       async function solve(sc: Parameters<typeof leanWithin>[0]) {
         let plan: Plan | undefined,
           source = "OR-Tools · new solve";
-        if (location.protocol !== "file:") {
+        if (!offline) {
           // Keep pickups near their usual time; widen only if nothing fits.
           let detail = "";
           for (const window of [span(sc), 15, 25].filter(

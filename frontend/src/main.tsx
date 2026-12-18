@@ -6,7 +6,7 @@ import {
   BusFront,
   ArrowLeft,
 } from "lucide-react";
-import { type Role } from "./dispatch";
+import {offline, type Role} from "./dispatch";
 import { Family, demoPortal } from "./Portals";
 import { initial, validate, type Admin, type Records } from "./records";
 import { Dashboard } from "./Dashboard";
@@ -98,7 +98,7 @@ function App() {
         openDemo(true);
         return;
       }
-      if (location.protocol === "file:")
+      if (offline)
         throw Error("Offline mode supports Explore demo only.");
       const { url, publishableKey } = await api("config");
       if (!url)
@@ -161,7 +161,7 @@ function App() {
         admin={school}
         onRole={school ? undefined : switchRole}
         exit={() => {
-          if (location.protocol !== "file:")
+          if (!offline)
             history.replaceState(null, "", location.pathname);
           reset();
           set(undefined);
