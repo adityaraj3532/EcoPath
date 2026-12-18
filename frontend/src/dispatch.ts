@@ -135,7 +135,7 @@ async function send(token: string, body?: object) {
   }
   return (await res.json()) as State;
 }
-// Offline mode is a single-tab rehearsal. No GPS collection or sharing.
+// Offline mode is a single-tab rehearsal. GPS comes only from the demo drive.
 type Drill = State & {
   phones: string[];
   status: string[];
@@ -246,7 +246,7 @@ export async function dispatch(key: string, c?: Action): Promise<State> {
     throw Error("Trip started");
   if (
     c &&
-    ["ride", "end", "report", "stopdone"].includes(c.action) &&
+    ["ride", "end", "report", "stopdone", "gps"].includes(c.action) &&
     d.trips[id] !== "Active"
   )
     throw Error("Trip inactive");
@@ -375,6 +375,12 @@ export async function dispatch(key: string, c?: Action): Promise<State> {
         d.delays[id] = c.delay!;
         group(id).forEach((p) => log(p, c.note + " · " + c.delay + " min"));
         break;
+      case "gps":
+        d.gps[id] = { lat: c.lat!, lng: c.lng!, at };
+        break;
+      case "stop":
+        delete d.gps[id];
+        break;
       case "ride":
         child.status = c.status!;
         log(child, c.status!);
@@ -498,9 +504,11 @@ export async function dispatch(key: string, c?: Action): Promise<State> {
   });
 }
 
+// The synthetic demo session is shared by every tab of this browser, so a
+// driver tab and a student tab see the same bus. Real invitations are not.
 export async function openDemoRole(role: Exclude<Role, "admin">) {
   const storage = "ecoroute.dispatch.demo";
-  let key = offline ? (drill ? "admin" : "") : sessionStorage.getItem(storage);
+  let key = offline ? (drill ? "admin" : "") : localStorage.getItem(storage);
   let state: State | undefined;
   if (key) {
     try {
@@ -513,7 +521,7 @@ export async function openDemoRole(role: Exclude<Role, "admin">) {
     const { initial } = await import("./records");
     state = await start(initial);
     key = state.key!;
-    if (!offline) sessionStorage.setItem(storage, key);
+    if (!offline) localStorage.setItem(storage, key);
     state = await dispatch(key, {
       action: "mark",
       ids: state.pupils.map((p) => p.id),
@@ -546,7 +554,7 @@ export async function openDemoRole(role: Exclude<Role, "admin">) {
       : pupil.id;
   if (offline) return role + "/" + id;
   const slot = storage + "." + role;
-  const cached = sessionStorage.getItem(slot);
+  const cached = localStorage.getItem(slot);
   if (cached?.startsWith(key + "." + id + ".")) {
     const token = cached.split(".")[2];
     try {
@@ -557,6 +565,6 @@ export async function openDemoRole(role: Exclude<Role, "admin">) {
     }
   }
   const token = (await dispatch(key!, { action: "invite", role, id })).token!;
-  sessionStorage.setItem(slot, key + "." + id + "." + token);
+  localStorage.setItem(slot, key + "." + id + "." + token);
   return token;
 }

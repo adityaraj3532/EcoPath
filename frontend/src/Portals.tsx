@@ -5,6 +5,7 @@ import { validate } from "./records";
 import { useEffect, useRef, useState } from "react";
 import { BusMap, BusCard, StopTable, Chip, busLabel } from "./Live";
 import { reg } from "./records";
+import { startDrive, stopDrive, driving, subscribe } from "./sim";
 import {
   BusFront,
   MapPin,
@@ -241,6 +242,9 @@ function Profile({ s, act }: { s: State; act: Act }) {
 }
 function Driver({ s, act, token }: { s: State; act: Act; token: string }) {
   const active = s.metrics.trip === "Active";
+  const [, redraw] = useState(0);
+  useEffect(() => subscribe(() => redraw((n) => n + 1)), []);
+  const simulating = driving(token);
   const [sharing, toggle] = useState(false),
     [msg, M] = useState("");
   useEffect(() => {
@@ -344,6 +348,18 @@ function Driver({ s, act, token }: { s: State; act: Act; token: string }) {
           onClick={() => toggle(!sharing)}
         >
           {sharing ? "Stop sharing" : "Share bus GPS"}
+        </button>
+        <button
+          disabled={!active || sharing}
+          onClick={() =>
+            simulating
+              ? stopDrive(token)
+              : startDrive(token, s.route, (t) => M(t))
+          }
+        >
+          {simulating
+            ? "Stop demo drive"
+            : "Demo drive · simulate live GPS along this route"}
         </button>
         <p>{msg}</p>
       </section>
@@ -470,6 +486,147 @@ function Driver({ s, act, token }: { s: State; act: Act; token: string }) {
     </>
   );
 }
+function progress(s: State) {
+  const mine = s.route.findIndex((o) => o.id === s.stop.id);
+  if (s.bus.trip === "Completed") return "Trip completed";
+  if (s.bus.trip !== "Active")
+    return s.bus.status === "Scheduled later" && s.bus.departs
+      ? "Bus leaves school at " + s.bus.departs
+      : "Bus has not started yet · pickup at " + s.stop.time;
+  if (mine < 0) return "Your stop is not on today’s route";
+  if (s.route[mine].done) return "Bus has passed your stop";
+  const ahead = s.route.slice(0, mine).filter((o) => !o.done).length;
+  return ahead
+    ? "Bus is " + ahead + " stop" + (ahead > 1 ? "s" : "") + " away from you"
+    : "Your stop is next · get ready";
+}
+/** Detects the student's location and suggests the nearest stops and buses. */
+function FindMyBus({ s, act }: { s: State; act: Act }) {
+  const [found, setFound] = useState<{ id: number; m: number }[]>(),
+    [msg, note] = useState("");
+  function near(lat: number, lng: number) {
+    return roads.points
+      .map(([x, y], i) => ({
+        id: roads.ids[i],
+        m: Math.round(Math.hypot((y - lat) * 111000, (x - lng) * 98000)),
+      }))
+      .filter((o) => o.id >= 0 && s.choices.some((c) => c.id === o.id))
+      .sort((a, b) => a.m - b.m)
+      .slice(0, 3);
+  }
+  function detect() {
+    if (!navigator.geolocation)
+      return note("Location is not available in this browser.");
+    note("Detecting your location…");
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) => {
+        const list = near(coords.latitude, coords.longitude);
+        if (!list.length || list[0].m > 3000) {
+          setFound(undefined);
+          return note(
+            "You are outside the Noida demo area. Try “Use a demo location”.",
+          );
+        }
+        setFound(list);
+        note("Nearest stops to your location");
+      },
+      () => note("Location permission denied. Try “Use a demo location”."),
+      { timeout: 10000 },
+    );
+  }
+  function demo() {
+    const n = 1 + Math.floor(Math.random() * (roads.points.length - 1));
+    const [x, y] = roads.points[n];
+    setFound(near(y + 0.0012, x - 0.0009));
+    note("Demo location in Noida · nearest stops");
+  }
+  const pending = !!s.child.request;
+  return (
+    <section className="panel p-5 grid gap-3">
+      <strong className="flex items-center gap-2">
+        <MapPin size={18} />
+        Find my bus from my location
+      </strong>
+      <p>
+        We find the pickup stops closest to you and the bus that serves each.
+        Your coordinates stay on this device; only the chosen stop is sent to
+        the school for approval.
+      </p>
+      <div className="flex gap-3 flex-wrap">
+        <button className="action" onClick={detect}>
+          Detect my location
+        </button>
+        <button onClick={demo}>Use a demo location</button>
+      </div>
+      {msg && <b role="status">{msg}</b>}
+      {found && (
+        <div className="overflow-auto">
+          <table className="data">
+            <thead>
+              <tr>
+                <th>Stop</th>
+                <th>Walk</th>
+                <th>Bus</th>
+                <th>Pickup</th>
+                <th>Seats free</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              {found.map(({ id, m }) => {
+                const c = s.choices.find((o) => o.id === id)!;
+                const mine = c.id === s.child.stop;
+                return (
+                  <tr key={id} className={mine ? "mine" : ""}>
+                    <td>
+                      <b>{c.name}</b>
+                    </td>
+                    <td>
+                      {m} m · {Math.max(1, Math.round(m / 80))} min
+                    </td>
+                    <td>{label(c.bus)}</td>
+                    <td>{c.time}</td>
+                    <td>{c.available}</td>
+                    <td>
+                      {mine ? (
+                        <Chip text="Your stop" />
+                      ) : (
+                        <button
+                          disabled={pending || c.available <= 0}
+                          onClick={async () => {
+                            if (
+                              await act({
+                                action: "submit",
+                                target: "pickup",
+                                name: s.child.name,
+                                grade: s.child.grade,
+                                stop: c.id,
+                                note:
+                                  "Nearest stop to my location · " + m + " m",
+                              })
+                            )
+                              note(
+                                "Sent to admin: assign " +
+                                  label(c.bus) +
+                                  " at " +
+                                  c.name,
+                              );
+                          }}
+                        >
+                          {pending ? "Request pending" : "Assign me this bus"}
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}
 function Cancel({ s, act }: { s: State; act: Act }) {
   const c = s.child;
   const cancelled = c.status === "Absent" && c.cancelled !== undefined;
@@ -564,11 +721,13 @@ export function Family({ token, back }: { token: string; back?: () => void }) {
               {s.role === "parent" && s.child.present && (
                 <Cancel s={s} act={act} />
               )}
+              <FindMyBus s={s} act={act} />
               {s.child.present && (
                 <>
                   <BusCard bus={s.bus} />
                   <section className="panel p-5 grid gap-3">
                     <strong>{s.bus.number} stop timings</strong>
+                    <b className="text-emerald-700">{progress(s)}</b>
                     <StopTable
                       route={s.route}
                       delay={s.metrics.delay}
@@ -812,9 +971,10 @@ export async function demoPortal(role: Exclude<Role, "admin">) {
 }
 export function Portals({ data, save, manage, scope }: Props) {
   const storage = "ecoroute.dispatch." + scope;
+  const store = scope === "demo" ? localStorage : sessionStorage;
   const [key, K] = useState(() => {
     try {
-      return offline ? offlineKey : sessionStorage.getItem(storage) || "";
+      return offline ? offlineKey : store.getItem(storage) || "";
     } catch {
       return "";
     }
@@ -840,7 +1000,7 @@ export function Portals({ data, save, manage, scope }: Props) {
     K(k);
     if (offline) offlineKey = k;
     try {
-      sessionStorage.setItem(storage, k);
+      store.setItem(storage, k);
     } catch {}
   }
   async function begin() {

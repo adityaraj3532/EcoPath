@@ -31,6 +31,7 @@ const tones: Record<string, string> = {
   "Not present": "off",
   Awaiting: "plan",
   Available: "go",
+  "Your stop": "done",
   Full: "later",
   "Under maintenance": "off",
 };

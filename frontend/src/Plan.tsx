@@ -16,6 +16,9 @@ import {
   legs,
   load,
   local,
+  lean,
+  used,
+  perBus,
   orders,
   replay,
   roads,
@@ -203,11 +206,16 @@ export function Planner({
     [offline, O] = useState(-1),
     [extra, E] = useState(0),
     [bus, B] = useState(focusBus),
-    [before, A] = useState(false);
+    [before, A] = useState(false),
+    [goal, G] = useState("fleet");
   const [busy, W] = useState(false),
     [message, M] = useState(""),
     [result, R] = useState<{ plan: Plan; source: string; key: string }>();
-  const s = inputs(data, traffic, limit, offline, extra);
+  const fleet = goal === "fleet";
+  const s = {
+    ...inputs(data, traffic, limit, offline, extra),
+    ...(fleet ? { vehicle_cost: perBus } : {}),
+  };
   const key = JSON.stringify(s);
   const baseline = orders(data, s).map((p) => schedule(p, s));
   const missing = data.pupils.some(
@@ -269,12 +277,23 @@ export function Planner({
         const cached =
           JSON.stringify({ ...replay.scenario, ...s }) ===
           JSON.stringify(replay.scenario);
-        chosen = cached ? replay.plan : local(s, baseline);
-        source = cached ? "OR-Tools · cached replay" : "Local insertion search";
+        chosen = cached
+          ? replay.plan
+          : fleet
+            ? lean(s, baseline)
+            : local(s, baseline);
+        source = cached
+          ? "OR-Tools · cached replay"
+          : fleet
+            ? "Fleet reduction search"
+            : "Local insertion search";
       }
       const problem = check(chosen, s);
       if (problem) throw Error(problem);
-      if (!issue && base.km <= summary(chosen, data).km) {
+      // Fewest-buses goal: one bus is worth perBus metres of driving.
+      const score = (p: Plan) =>
+        summary(p, data).km + (fleet ? (perBus / 1000) * used(p) : 0);
+      if (!issue && score(baseline) <= score(chosen)) {
         chosen = baseline;
         source += " · baseline retained";
       }
@@ -320,6 +339,13 @@ export function Planner({
           className="panel p-5 grid md:grid-cols-4 gap-4"
         >
           <label>
+            Goal
+            <select value={goal} onChange={(e) => G(e.target.value)}>
+              <option value="fleet">Fewest buses and fuel</option>
+              <option value="distance">Shortest distance only</option>
+            </select>
+          </label>
+          <label>
             Traffic
             <select value={traffic} onChange={(e) => T(+e.target.value)}>
               {["Free flow", "Light", "Moderate", "Heavy", "Severe"].map(
@@ -362,7 +388,7 @@ export function Planner({
               onChange={(e) => E(+e.target.value)}
             />
           </label>
-          <button className="action md:col-span-2 justify-center" onClick={run}>
+          <button className="action md:col-span-3 justify-center" onClick={run}>
             <Sparkles size={17} />
             {busy ? "Finding a feasible schedule…" : "Optimize routes"}
           </button>
@@ -413,6 +439,56 @@ export function Planner({
               Schedule CSV
             </a>
           </div>
+          {!issue && (
+            <div className="saved">
+              <div>
+                <b>{used(baseline) - used(valid.plan)}</b>
+                <span>
+                  bus{used(baseline) - used(valid.plan) === 1 ? "" : "es"} saved
+                  · {used(valid.plan)} of {used(baseline)} needed
+                </span>
+              </div>
+              <div>
+                <b>{(base.fuel - after.fuel).toFixed(1)} L</b>
+                <span>
+                  diesel saved per morning · ₹
+                  {Math.round((base.fuel - after.fuel) * price).toLocaleString(
+                    "en-IN",
+                  )}
+                </span>
+              </div>
+              <div>
+                <b>
+                  {Math.round(
+                    (100 * people) /
+                      valid.plan.reduce(
+                        (n, r, i) => n + (r.length > 2 ? s.seats[i] : 0),
+                        0,
+                      ),
+                  )}
+                  %
+                </b>
+                <span>
+                  seats filled · was{" "}
+                  {Math.round(
+                    (100 * people) /
+                      baseline.reduce(
+                        (n, r, i) => n + (r.length > 2 ? s.seats[i] : 0),
+                        0,
+                      ),
+                  )}
+                  %
+                </span>
+              </div>
+              <div>
+                <b>{(base.co2 - after.co2).toFixed(1)} kg</b>
+                <span>
+                  CO₂ saved · {((base.co2 - after.co2) * 220).toFixed(0)} kg
+                  over 220 school days
+                </span>
+              </div>
+            </div>
+          )}
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4 pt-5">
             {[
               [
