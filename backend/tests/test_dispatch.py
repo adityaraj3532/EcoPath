@@ -131,10 +131,13 @@ def test_admin_authorization_and_seats():
         == 200
     )
     assert read(parent).json()["child"]["stop"] == 0
+    assert "Unsafe crossing" in read(parent).json()["child"]["last_review"]["text"]
     uid = request(parent, "drop-off")
     decision["request_id"] = uid
     assert post(key, "review", **decision).status_code == 200
     assert read(child).json()["drop"] == "S1"
+    assert read(parent).json()["child"]["last_review"]["text"].startswith("School approved drop-off · S1")
+    assert read(parent).json()["child"]["stop"] == 0
     assert post(key, "review", **decision).status_code == 409
     assert post(key, "mark", ids=[1, 2], version=ver(key), present=True).status_code == 200
     assert read(child).json()["metrics"]["available"] == 0

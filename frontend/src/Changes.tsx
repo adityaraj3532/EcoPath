@@ -1,16 +1,14 @@
 import { useState } from "react";
-import type { Child, State, Action } from "./dispatch";
+import type { Child, State } from "./dispatch";
 import { clock, minute } from "./planning";
 export function Decision({
   p,
   s,
-  act,
   accept,
 }: {
   p: Child;
   s: State;
-  act: (c: Action) => Promise<State | undefined>;
-  accept?: () => void;
+  accept?: (rejectReason?: string) => void;
 }) {
   const [reason, set] = useState(""),
     [checked, C] = useState(false);
@@ -19,15 +17,9 @@ export function Decision({
   const stop = (s.role === "admin" ? s.stops : s.choices).find(
     (o) => o.id === r.stop,
   );
-  function decide(decision: string) {
-    return act({
-      action: "review",
-      id: p.id,
-      request_id: r.uid,
-      decision,
-      note: reason.trim(),
-    });
-  }
+  const pickup = r.target === "pickup";
+  const current = pickup ? p.stop : (p.drop ?? p.stop);
+  const currentName = (s.role === "admin" ? s.stops : s.choices).find(o => o.id === current)?.name;
   return (
     <section className="panel grid gap-3 p-5">
       <small>
@@ -36,6 +28,8 @@ export function Decision({
       <strong>
         {p.name} · {r.target} → {stop?.name}
       </strong>
+      <p>Current {r.target} · {currentName}</p>
+      {r.stop === current && <b>Same stop selected. Approval keeps this location.</b>}
       <p>
         {r.name} · {r.grade} {r.note && " · Reason: " + r.note}
       </p>
@@ -51,23 +45,25 @@ export function Decision({
               checked={checked}
               onChange={(e) => C(e.target.checked)}
             />{" "}
-            I verified safe access, route and schedule · {stop?.time} · Bus{" "}
+            I verified safe access, route and schedule {pickup && "· " + stop?.time} · Bus{" "}
             {(stop?.bus ?? 0) + 1}
           </label>
           <button
             className="action"
-            disabled={!checked}
+            type="button" disabled={!checked}
             onClick={() => accept()}
           >
             Approve change
           </button>
+          <label>Rejection reason
           <input
             value={reason}
             maxLength={120}
             placeholder="Reason for rejection"
             onChange={(e) => set(e.target.value)}
           />
-          <button disabled={!reason.trim()} onClick={() => decide("reject")}>
+          </label>
+          <button type="button" disabled={!reason.trim()} onClick={() => accept(reason.trim())}>
             Reject request
           </button>
         </>

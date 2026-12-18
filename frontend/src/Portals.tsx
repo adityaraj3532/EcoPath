@@ -88,7 +88,7 @@ function useSession(key: string) {
       clearInterval(id);
     };
   }, [key]);
-  async function act(body: Action) {
+  async function act(body: Action, failure?: (message: string) => void) {
     generation.current++;
     wait(true);
     warn("");
@@ -98,7 +98,8 @@ function useSession(key: string) {
       if (!next.token && next.role) set(next);
       return next;
     } catch (e) {
-      warn(String(e));
+      if (failure) failure(String(e));
+      else warn(String(e));
     } finally {
       generation.current++;
       wait(false);
@@ -943,12 +944,17 @@ export function Family({
                   <b>Approved return preference · {s.child.dropTime}</b>
                 )}
                 <Seats s={s} />
+                {s.child.last_review && (
+                  <section className="panel p-5" role="status">
+                    <strong>Last decision · {s.child.last_review.date}</strong>
+                    <p>{s.child.last_review.text}</p>
+                  </section>
+                )}
                 {s.child.request ? (
                   <Decision
                     key={s.child.request.uid}
                     p={s.child}
                     s={s}
-                    act={act}
                   />
                 ) : (
                   // Only parents ask for a new pickup or drop-off.
@@ -1475,32 +1481,33 @@ export function Portals({ data, save, manage, scope, studentsOnly, records }: Pr
       M("");
     }
   }
-  async function accept(p: Child) {
-    const next = structuredClone(data),
-      record = next.pupils.find((o) => o.id === p.id);
-    if (!record || !p.request) return;
+  async function accept(p: Child, rejectReason?: string) {
     const r = p.request;
-    Object.assign(record, {
-      name: r.name,
-      grade: r.grade,
-      stop: r.target === "pickup" ? r.stop : record.stop,
-    });
-    const problem = validate(next);
-    if (problem) return M(problem);
-    if (
-      await act({
-        action: "review",
-        id: p.id,
-        decision: "approve",
-        checked: true,
-        request_id: r.uid,
-      })
-    ) {
-      M(
-        save(next) ||
-          "Approved for today. Re-optimize pickups and publish before departure. Return changes apply to daily records only.",
-      );
+    if (!r) return;
+    M("");
+    const next = structuredClone(data);
+    const record = next.pupils.find(o => o.id === p.id);
+    const updateRoster = !rejectReason && record && (
+      record.name !== r.name || record.grade !== r.grade ||
+      (r.target === "pickup" && record.stop !== r.stop)
+    );
+    if (updateRoster && record) {
+      record.name = r.name;
+      record.grade = r.grade;
+      if (r.target === "pickup") record.stop = r.stop;
+      const problem = validate(next);
+      if (problem) return M(problem);
     }
+    const result = await act({
+      action: "review", id: p.id, request_id: r.uid,
+      decision: rejectReason ? "reject" : "approve",
+      checked: !rejectReason, note: rejectReason,
+    }, M);
+    if (!result) return;
+    const review = result.pupils.find(o => o.id === p.id)?.last_review;
+    const issue = updateRoster ? save(next) : "";
+    M(p.name + " · " + (review?.text ?? (rejectReason ? "Request rejected" : "Request approved"))
+      + (issue ? " · Roster save failed: " + issue : ""));
   }
   if (studentsOnly) {
     const datedAbsences = s.pupils.filter(p => absentOn(p, viewDate!, s.date));
@@ -1514,7 +1521,7 @@ export function Portals({ data, save, manage, scope, studentsOnly, records }: Pr
     return (<>
       <fieldset className="portal grid gap-4 min-w-0" disabled={busy}>
         {error && <p role="alert">{error}</p>}
-        {msg && <p role="status">{msg}</p>}
+
         <div className="grid lg:grid-cols-2 gap-4">
           <section className="panel p-5 min-w-0">
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -1545,6 +1552,7 @@ export function Portals({ data, save, manage, scope, studentsOnly, records }: Pr
           </section>
           <section className="panel p-5 min-w-0">
             <strong>Parent requests · {requests.length + reports.length}</strong>
+            {msg && <p role="status" className="py-3 font-bold">{msg}</p>}
             {!requests.length && !reports.length && <p>No absence reports or pending boarding changes.</p>}
             <div className="max-h-96 overflow-auto">
               {reports.map(({p,date}) => (
@@ -1556,9 +1564,9 @@ export function Portals({ data, save, manage, scope, studentsOnly, records }: Pr
               {requests.map((p) => (
                 <div className="py-2" key={p.request!.uid + "-" + p.id}>
                   <p>
-                    {reg(p.id)} · Current pickup · {stopName(p.stop)}
+                    {reg(p.id)}
                   </p>
-                  <Decision p={p} s={s} act={act} accept={() => accept(p)} />
+                  <Decision p={p} s={s} accept={reason => accept(p, reason)} />
                 </div>
               ))}
             </div>
@@ -1674,8 +1682,7 @@ export function Portals({ data, save, manage, scope, studentsOnly, records }: Pr
             key={p.request!.uid}
             p={p}
             s={s}
-            act={act}
-            accept={() => accept(p)}
+            accept={reason => accept(p, reason)}
           />
         ))}
       {s.audit.length > 0 && (

@@ -17,6 +17,8 @@ export type Child = Omit<Records["pupils"][number], "archived"> & {
   status: string;
   events: { text: string; at: number }[];
   drop?: number;
+  custom_drop?: boolean;
+  last_review?: { text: string; date: string };
   stopTime?: string;
   dropTime?: string;
   footprint?: number;
@@ -569,7 +571,10 @@ export async function dispatch(key: string, c?: Action): Promise<State> {
         );
         for (const [k, stop] of c.moves ?? []) {
           const p = d.pupils.find((q) => q.id === k);
-          if (p) p.stop = p.drop = stop;
+          if (p) {
+            if (!p.custom_drop && p.drop === p.stop) p.drop = stop;
+            p.stop = stop;
+          }
         }
         d.buses = structuredClone(d.buses);
         down.forEach((bus) => {
@@ -703,15 +708,20 @@ export async function dispatch(key: string, c?: Action): Promise<State> {
             d.version++;
             d.published = false;
             replan(d, "pickup changed");
-          } else child.drop = req.stop;
+          } else {
+            child.drop = req.stop;
+            child.custom_drop = true;
+          }
           child.name = req.name;
           child.grade = req.grade;
           delete child.request;
         }
-        log(
-          child,
-          role + " · " + c.decision + " · " + req.target + " " + (c.note || ""),
-        );
+        const text = c.decision === "reject"
+          ? "Admin rejected " + req.target + ": " + c.note
+          : "School approved " + req.target + " · " + d.stops.find(o => o.id === req.stop)?.name
+            + (req.preferred ? " · preferred " + req.preferred : "");
+        child.last_review = { text, date: d.date };
+        log(child, text);
         d.audit.unshift({ child: child.id, text: child.events[0].text, at });
         break;
       }

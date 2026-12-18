@@ -278,9 +278,11 @@ def adopt(d, cmd):
     require(all(k in people and s in d["stops"] for k, s in cmd.moves))
     require(all(0 <= b < 10 for b in cmd.down))
     before = {k: (assignment(d, p)["bus"], assignment(d, p)["time"]) for k, p in people.items()}
-    stops = {k: people[k]["stop"] for k, _ in cmd.moves}
+    stops = {k: (people[k]["stop"], people[k]["drop"]) for k, _ in cmd.moves}
     for k, s in cmd.moves:
-        people[k]["stop"] = people[k]["drop"] = s
+        if not people[k].get("custom_drop") and people[k]["drop"] == people[k]["stop"]:
+            people[k]["drop"] = s
+        people[k]["stop"] = s
     try:
         used = {p["stop"] for p in people.values() if routed(p)}
         changes = verified_stops(d, cmd.plan)
@@ -294,7 +296,7 @@ def adopt(d, cmd):
             )
     except HTTPException:
         for k, s in stops.items():
-            people[k]["stop"] = people[k]["drop"] = s
+            people[k]["stop"], people[k]["drop"] = s
         raise
     for bus in cmd.down:
         d["seats"][bus] = 0
@@ -706,7 +708,7 @@ def act(cmd: Command, x_dispatch: str = Header(), school: dict | None = Depends(
                     "Request no longer awaits your decision.",
                 )
                 if cmd.decision == "reject":
-                    require(cmd.note, "Provide a rejection reason.")
+                    require(cmd.note.strip(), "Provide a rejection reason.")
                     text = f"{role.title()} rejected {req['target']}: {cmd.note}"
                     del p["request"]
                 else:
@@ -729,6 +731,8 @@ def act(cmd: Command, x_dispatch: str = Header(), school: dict | None = Depends(
                         count < planning_seats(d)[bus], "No available seats for that stop."
                     )
                     p.update(name=req["name"], grade=req["grade"])
+                    if field == "drop":
+                        p["custom_drop"] = True
                     p[field] = req["stop"]
                     p[field + "Time"] = req["preferred"]
                     if field == "stop":
@@ -739,6 +743,7 @@ def act(cmd: Command, x_dispatch: str = Header(), school: dict | None = Depends(
                     if req["preferred"]:
                         text += " · preferred " + req["preferred"]
                     del p["request"]
+                p["last_review"] = dict(text=text, date=d["date"])
             log(p, text)
             d["audit"].insert(
                 0,
