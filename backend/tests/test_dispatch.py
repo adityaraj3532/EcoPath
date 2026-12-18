@@ -276,6 +276,9 @@ def test_adopt_applied_schedule():
     )
     notice = read(driver).json()["notice"]
     assert notice["text"] == "New schedule from school · 1 stops · 2 riders · first pickup 07:31"
+    assert post(key, "attendance", id=2, present=False, pickup_date=admin["date"], version=ver(key)).status_code == 200
+    assert post(key, "adopt", version=ver(key), plan=plan).status_code == 200
+    assert "· 1 rider ·" in read(driver).json()["notice"]["text"]
 
 
 def test_gps_auto_completion(monkeypatch):

@@ -300,9 +300,10 @@ def adopt(d, cmd):
             text = "New schedule from school: your bus is not needed today."
         else:
             first = d["stops"][roads["ids"][path[1][0]]]["time"]
+            count = sum(routed(p) for p in riders(d, bus))
             text = (
                 f"New schedule from school · {len(path) - 2} stops · "
-                f"{len(riders(d, bus))} riders · first pickup {first}"
+                f"{count} rider{'s' if count != 1 else ''} · first pickup {first}"
             )
         d["notices"][bus] = dict(at=at, text=text)
     for k, s in changes.items():

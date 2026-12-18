@@ -21,8 +21,8 @@ import {
   summary,
   type Plan,
 } from "./planning";
-import { reg, initial, type Records } from "./records";
-import { useLive, liveKey } from "./Portals";
+import { validate, reg, initial, type Records } from "./records";
+import { useLive, liveKey, startDemoDispatch } from "./Portals";
 import { WINDOW, dispatch, offline } from "./dispatch";
 import { Download, RefreshCw, Search, UserX } from "lucide-react";
 /** Buses the admin takes out for maintenance, kept on this device. */
@@ -81,7 +81,7 @@ export function Planner({
   const usual = { ...inputs(data, traffic), vehicle_cost: perBus };
   const optimize = page === 5;
   const pupils = data.pupils.filter((p) => !p.archived);
-  // Absences come only from parents cancelling a ride in their portal.
+  const [applying, setApplying] = useState(false);
   const live = useLive(scope);
   const reported = live?.pupils?.filter((p) => !p.present || p.status === "Absent") ?? [];
   const absent = optimize
@@ -138,11 +138,13 @@ export function Planner({
     after = valid && summary(valid.plan, data);
   const people = s.demand.reduce((a, n) => a + n, 0),
     usualPeople = before0.demand.reduce((a, n) => a + n, 0);
+  const blocked = live?.trips.some(t => t !== "Ready")
+    ? "Trips have started. Assignments are locked."
+    : !live && scope !== "demo"
+      ? "Start attendance in Admin portal before publishing."
+      : valid && check(valid.plan, { ...s, window: 25 } as typeof s);
   async function applyPlan() {
-    if (
-      !valid ||
-      // Manual planning can use a wider window than nightly dispatch.
-      check(valid.plan, { ...s, window: 25 } as typeof s) ||
+    if (applying || !valid || blocked ||
       !confirm(
         "Replace assigned buses and planned pickup times with this schedule?" +
           (merged?.stops
@@ -172,43 +174,44 @@ export function Planner({
     );
     // Send the schedule to today's live session first, so students, parents
     // and drivers see their new bus, stop and time in their portals.
-    let shared = "";
-    if (live?.published && live.pupils) {
+    // A reduced attendance plan must not overwrite the full enrolment roster.
+    const temporary = absent.length > 0;
+    const issue = !temporary && validate(next);
+    if (issue) return M(issue);
+    setApplying(true);
+    N("");
+    M("");
+    try {
+      const session = live ?? await startDemoDispatch(data);
+      if (!live && session.pupils.some(p => !p.present || p.status === "Absent"))
+        throw Error("Attendance changed. Review the refreshed plan and try again.");
       const moves: [number, number][] = [];
       if (merged)
-        live.pupils.forEach((p) => {
+        session.pupils.forEach((p) => {
           const n = roads.ids.indexOf(p.stop);
           if (n > 0 && merged.into[n - 1] !== n)
             moves.push([p.id, roads.ids[merged.into[n - 1]]]);
         });
-      try {
-        await dispatch(liveKey(scope), {
+      const updated = await dispatch(liveKey(scope), {
           action: "adopt",
           plan: valid.plan,
           moves,
           down,
-          version: live.version,
-        });
-        shared =
-          " Every student, parent and driver portal now shows the new bus, stop and time.";
-      } catch (e) {
-        M(
-          "Not applied: " +
-            String(e).replace("Error: ", "") +
-            ". The portals keep the current schedule.",
-        );
-        N("");
-        return;
-      }
+          version: session.version,
+      });
+      const error = temporary ? "" : save(next);
+      A(false);
+      if (!temporary) setTomorrow({ ...tomorrow, down: [] });
+      Again(n => n + 1);
+      N("Schedule published · " + updated.date +
+        " · Student and driver portals updated with bus assignments and pickup times." +
+        (temporary ? " Saved enrolment records unchanged." : "") +
+        (error ? " Roster save failed: " + error : ""));
+    } catch (e) {
+      M("Could not apply schedule. " + String(e).replace("Error: ", ""));
+    } finally {
+      setApplying(false);
     }
-    const error = save(next);
-    if (!error) {
-      A(true);
-      setTomorrow({ ...tomorrow, down: [] });
-      Again((n) => n + 1);
-    }
-    M(error);
-    N(error ? "" : "Assignments updated." + shared + " Review the new schedule under Routes.");
   }
   // Admin edits clear the last confirmation; the automatic re-plan does not.
   const change = (next: typeof tomorrow) => {
@@ -409,7 +412,23 @@ export function Planner({
   );
   return (
     <div className="grid gap-4 min-w-0">
-      {optimize && <h2 className="font-bold text-xl">Route optimization</h2>}
+      {optimize && (
+        <section className="panel p-5 grid gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="font-bold text-xl">Route optimization</h2>
+              <p>{live?.date ?? "Active pickup day"} · {people} riders · {absent.length} absent</p>
+            </div>
+            <button className="action" disabled={!valid || !!blocked || applying}
+              onClick={applyPlan}>
+              {applying ? "Publishing…" : "Apply optimized schedule"}
+            </button>
+          </div>
+          <p>{blocked || "Publish optimized bus numbers, stops and pickup times to student, parent and driver portals."}</p>
+          {message && <strong role="alert">{message}</strong>}
+          {note && <strong role="status">{note}</strong>}
+        </section>
+      )}
       {page === 3 ? (
         <section className="panel row">
           <strong>Assigned pickup sequence</strong>
@@ -564,8 +583,7 @@ export function Planner({
         {page===3?"Assigned sequence":"Compared with original routes · "+absent.length+" absent · target ±"+WINDOW+" min"}
         {" "}· One spare seat reserved per bus · College arrival by 07:55 · 2 min per stop · Traffic {traffic}× · Estimated bus emissions only
       </p>
-      {message && <strong role="alert">{message}</strong>}
-      {note && <strong role="status">{note}</strong>}
+
       {issue && (
         <p className="p-3 bg-amber-100 rounded-xl">
           Original schedule fails a constraint. {issue} Savings disabled.
@@ -580,11 +598,6 @@ export function Planner({
               <b className="text-emerald-700">
                 {((100 * Math.abs(base.km - after.km)) / base.km).toFixed(2)}% {after.km<=base.km?"less":"more"} distance
               </b>
-            )}
-            {optimize && !absent.length && !before && (
-              <button className="action" onClick={applyPlan}>
-                Apply schedule
-              </button>
             )}
             <a
               className="flex gap-2"

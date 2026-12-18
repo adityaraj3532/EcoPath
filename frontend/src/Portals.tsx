@@ -1207,13 +1207,21 @@ function Notice({ note }: { note?: { at: number; text: string } | null }) {
 }
 /** The admin key of today's live session, or "" when none is running. */
 export function liveKey(scope = "demo") {
-  if (offline) return "admin";
+  if (offline) return offlineKey;
   try {
     const store = scope === "demo" ? localStorage : sessionStorage;
     return store.getItem("ecopath.kalyan.dispatch.v3." + scope) || "";
   } catch {
     return "";
   }
+}
+export async function startDemoDispatch(data: Records) {
+  const existing = liveKey();
+  if (existing) return dispatch(existing);
+  const state = await start(data);
+  if (offline) offlineKey = "admin";
+  else localStorage.setItem("ecopath.kalyan.dispatch.v3.demo", state.key!);
+  return state;
 }
 export function useLive(scope = "demo") {
   return useSession(liveKey(scope)).state;

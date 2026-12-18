@@ -334,7 +334,7 @@ export function Dashboard({
             <i>Smart mobility</i>
           </div>
         </div>
-        {[0, 1, 7, 2, 3, 4, 5, 6].map((i) => {
+        {[0, 5, 1, 7, 2, 3, 4, 6].map((i) => {
           const name = tabs[i];
           const Icon = icons[i];
           return (
