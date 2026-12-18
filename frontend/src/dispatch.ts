@@ -1,3 +1,4 @@
+import { distance } from "./planning";
 import type { Records } from "./records";
 export type Stop = Records["stops"][number];
 export type Role = "admin" | "student" | "parent" | "driver";
@@ -5,16 +6,43 @@ export type Child = Omit<Records["pupils"][number], "archived"> & {
   present: boolean;
   status: string;
   events: { text: string; at: number }[];
-  request?: { name: string; grade: string; note: string; stop: number };
+  drop?: number;
+  consent?: boolean;
+  footprint?: number;
+  shared?: boolean;
+  pair?: { uid: string; offering: boolean; metres: number; accepted: boolean };
+  request?: {
+    uid: string;
+    stage: string;
+    origin: string;
+    target: string;
+    name: string;
+    grade: string;
+    note: string;
+    stop: number;
+  };
 };
 export type GPS = { lat: number; lng: number; at: number };
 export type State = {
   role: Role;
+  trips: string[];
+  delays: number[];
+  audit: { at: number; text: string; child?: number }[];
+  drop: string;
+  metrics: {
+    capacity: number;
+    available: number;
+    onboard: number;
+    delay: number;
+    trip: string;
+    segments: { name: string; available: number }[];
+  };
   date: string;
   id: number;
   pupils: Child[];
   stops: Stop[];
   drivers: string[];
+  buses: Records["buses"];
   version: number;
   published: boolean;
   gps: Record<string, GPS>;
@@ -29,6 +57,12 @@ export const offline = location.protocol === "file:";
 export const label = (i: number) => "Bus " + String(i + 1).padStart(2, "0");
 export type Action = {
   action: string;
+  seats?: number;
+  target?: string;
+  decision?: string;
+  request_id?: string;
+  checked?: boolean;
+  delay?: number;
   ids?: number[];
   id?: number;
   version?: number;
@@ -70,22 +104,28 @@ export async function start(data: Records) {
     return send("", {
       pupils,
       drivers,
+      mileage: data.buses.map((b) => b.mileage),
       stops: data.stops,
       seats: data.buses.map((b) => (b.active ? b.seats : 0)),
     });
   drill = {
     key: "admin",
+    buses: data.buses,
     role: "admin",
     date: new Date().toLocaleDateString(),
     drivers,
     pupils: pupils.map((p) => ({
       ...p,
+      drop: p.stop,
       present: false,
       status: "Waiting",
       events: [],
     })),
     stops: data.stops,
     version: 0,
+    trips: Array(8).fill("Ready"),
+    delays: Array(8).fill(0),
+    audit: [],
     published: false,
     gps: {},
   } as unknown as State;
@@ -103,6 +143,21 @@ export async function dispatch(key: string, c?: Action): Promise<State> {
   function log(p: Child, text: string) {
     p.events.unshift({ at, text });
   }
+  const assigned = (p: Child) => d.stops.find((s) => s.id === p.stop)!.bus;
+  const group = (bus: number) =>
+    d.pupils.filter((p) => p.present && assigned(p) === bus);
+  if (
+    c &&
+    ["mark", "publish"].includes(c.action) &&
+    d.trips.some((x) => x !== "Ready")
+  )
+    throw Error("Trip started");
+  if (
+    c &&
+    ["ride", "end", "report"].includes(c.action) &&
+    d.trips[id] !== "Active"
+  )
+    throw Error("Trip inactive");
   if (c)
     switch (c.action) {
       case "close":
@@ -128,21 +183,85 @@ export async function dispatch(key: string, c?: Action): Promise<State> {
           .filter((p) => p.present)
           .forEach((p) => {
             const s = d.stops.find((v) => v.id === p.stop)!;
+            if (c.plan)
+              p.footprint =
+                (distance(c.plan[s.bus]) * 2.68) /
+                d.buses[s.bus].mileage /
+                group(s.bus).length;
             log(p, label(s.bus) + " assigned · " + s.time);
           });
         break;
       case "submit":
+        if (child.request) throw Error("Request pending");
         child.request = {
+          uid: String(at),
           name: c.name!,
           grade: c.grade!,
           stop: c.stop!,
           note: c.note!,
+          origin: role,
+          target: c.target!,
+          stage: role === "parent" ? "school" : "parent",
         };
-        log(child, "Profile submitted");
+        log(
+          child,
+          role +
+            " requested " +
+            c.target +
+            " · awaiting " +
+            child.request.stage,
+        );
         break;
-      case "review":
-        delete child.request;
-        log(child, "School reviewed profile");
+      case "guardian":
+      case "review": {
+        const req = child.request;
+        if (
+          !req ||
+          req.uid !== c.request_id ||
+          req.stage !== (role === "admin" ? "school" : "parent")
+        )
+          throw Error("Invalid approval stage");
+        if (c.decision === "reject") {
+          if (!c.note) throw Error("Provide a reason");
+          delete child.request;
+        } else if (role === "parent") req.stage = "school";
+        else {
+          if (!c.checked || d.trips.some((x) => x !== "Ready"))
+            throw Error("Review before starting trips");
+          if (req.target === "pickup") {
+            child.stop = req.stop;
+            d.version++;
+            d.published = false;
+          } else child.drop = req.stop;
+          child.name = req.name;
+          child.grade = req.grade;
+          delete child.request;
+        }
+        log(
+          child,
+          role + " · " + c.decision + " · " + req.target + " " + (c.note || ""),
+        );
+        d.audit.unshift({ child: child.id, text: child.events[0].text, at });
+        break;
+      }
+      case "consent":
+        child.consent = c.decision === "approve";
+        log(child, "Sharing consent " + c.decision);
+        break;
+      case "begin":
+        if (!d.published || !group(id).length) throw Error("Publish first");
+        d.trips[id] = "Active";
+        group(id).forEach((p) => log(p, "Trip started"));
+        break;
+      case "end":
+        if (group(id).some((p) => ["Waiting", "Boarded"].includes(p.status)))
+          throw Error("Account for every passenger first");
+        d.trips[id] = "Completed";
+        group(id).forEach((p) => log(p, "Trip completed"));
+        break;
+      case "report":
+        d.delays[id] = c.delay!;
+        group(id).forEach((p) => log(p, c.note + " · " + c.delay + " min"));
         break;
       case "ride":
         child.status = c.status!;
@@ -150,10 +269,33 @@ export async function dispatch(key: string, c?: Action): Promise<State> {
         break;
     }
   if (role === "admin") return structuredClone(d);
+  const bus = role === "driver" ? id : assigned(child);
+  const passengers = group(bus);
+  const capacity = d.buses[bus].seats;
+  const reserved = passengers.filter((p) =>
+    ["Waiting", "Boarded"].includes(p.status),
+  );
+  let available = capacity;
+  const segments = d.stops
+    .filter((o) => o.bus === bus && passengers.some((p) => p.stop === o.id))
+    .sort((a, b) => a.time.localeCompare(b.time))
+    .map((o) => ({
+      name: o.name,
+      available: (available -= reserved.filter((p) => p.stop === o.id).length),
+    }));
+  const metrics = {
+    capacity,
+    available,
+    onboard: passengers.filter((p) => p.status === "Boarded").length,
+    delay: d.delays[bus],
+    trip: d.trips[bus],
+    segments,
+  };
   if (role === "driver")
     return structuredClone({
       ...d,
       role,
+      metrics,
       id,
       pupils: d.pupils.filter(
         (p) => p.present && d.stops.find((s) => s.id === p.stop)?.bus === id,
@@ -166,6 +308,8 @@ export async function dispatch(key: string, c?: Action): Promise<State> {
     role,
     id,
     child,
+    metrics,
+    drop: d.stops.find((o) => o.id === child.drop)!.name,
     stop,
     driver: d.drivers[stop.bus],
     choices: d.stops,

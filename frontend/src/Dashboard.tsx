@@ -1,3 +1,4 @@
+import { Import } from "./Import";
 import { Portals } from "./Portals";
 import { ClipboardCheck } from "lucide-react";
 import { roads as matrix } from "./planning";
@@ -183,7 +184,7 @@ export function Dashboard({
       <nav className="bg-[#0a342d] text-white p-4 lg:w-56 lg:h-screen sticky top-0 z-[1100] flex lg:flex-col gap-3 items-center lg:items-stretch overflow-auto">
         <b className="flex gap-2 items-center text-2xl tracking-tight lg:my-5 px-2">
           <Leaf color="#96ecc0" />
-          EcoRoute
+          EcoPath
         </b>
         {tabs.map((name, i) => {
           const Icon = icons[i];
@@ -430,6 +431,7 @@ export function Dashboard({
               </section>
             </div>
           )}
+          {page === 1 && <Import data={data} save={save} />}
           {(page === 1 || page === 2) && (
             <Manage
               data={data}
@@ -514,7 +516,7 @@ export function Dashboard({
           {import.meta.env.PROD && location.protocol !== "file:" && (
             <a
               href="/"
-              download="EcoRoute.html"
+              download="EcoPath.html"
               className="flex gap-2 items-center justify-self-start"
             >
               <Download size={16} />

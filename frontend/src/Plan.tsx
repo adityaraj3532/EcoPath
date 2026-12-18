@@ -377,12 +377,12 @@ export function Planner({
       )}
       <p>
         {page === 5
-          ? "What-if only"
+          ? "Simulated scenario"
           : page === 6
             ? "Review before applying"
             : "Original sequence"}{" "}
         · School round trip by 08:15 · 2 min per stop · Pickup flexibility ±25
-        min · Traffic {traffic}× · Bus emissions only
+        min · Traffic {traffic}× · Estimated bus emissions only
       </p>
       {message && <strong role="alert">{message}</strong>}
       {issue && (
@@ -422,6 +422,12 @@ export function Planner({
           </div>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4 pt-5">
             {[
+              [
+                "Buses",
+                baseline.filter((r) => r.length > 2).length,
+                valid.plan.filter((r) => r.length > 2).length,
+                "used",
+              ],
               ["Distance", base.km, after.km, "km"],
               ["Fuel", base.fuel, after.fuel, "L"],
               ["Fuel cost", base.fuel * price, after.fuel * price, "₹"],

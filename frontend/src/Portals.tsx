@@ -1,3 +1,5 @@
+import { Decision, Seats } from "./Changes";
+import { validate } from "./records";
 import { useEffect, useRef, useState } from "react";
 import {
   MapContainer,
@@ -204,16 +206,24 @@ function Profile({ s, act }: { s: State; act: Act }) {
         if (
           await act({
             action: "submit",
+            target: String(f.get("target")),
             name,
             grade,
             note: String(f.get("note")),
             stop,
           })
         )
-          note("Sent to school for review.");
+          note("Request submitted.");
       }}
     >
-      <strong>My student details</strong>
+      <strong>Request a transport change</strong>
+      <label>
+        Change
+        <select name="target">
+          <option value="pickup">Pickup</option>
+          <option value="drop-off">Return drop-off</option>
+        </select>
+      </label>
       <label>
         Name
         <input
@@ -233,7 +243,7 @@ function Profile({ s, act }: { s: State; act: Act }) {
         />
       </label>
       <label>
-        Pickup location
+        Requested location
         <select value={stop} onChange={(e) => choose(+e.target.value)}>
           {s.choices.map((o) => (
             <option key={o.id} value={o.id}>
@@ -259,7 +269,9 @@ function Profile({ s, act }: { s: State; act: Act }) {
           defaultValue={p.request?.note}
         />
       </label>
-      <button className="action">Submit details</button>
+      <button className="action">
+        {s.role === "parent" ? "Confirm and send to school" : "Send to parent"}
+      </button>
       <p role="status">{message}</p>
     </form>
   );
@@ -329,10 +341,11 @@ function DriverRoute({ s }: { s: State }) {
   );
 }
 function Driver({ s, act, token }: { s: State; act: Act; token: string }) {
+  const active = s.metrics.trip === "Active";
   const [sharing, toggle] = useState(false),
     [msg, M] = useState("");
   useEffect(() => {
-    if (!sharing) return;
+    if (!sharing || s.metrics.trip !== "Active") return;
     if (!navigator.geolocation) {
       M("GPS needs HTTPS and browser permission.");
       toggle(false);
@@ -378,7 +391,7 @@ function Driver({ s, act, token }: { s: State; act: Act; token: string }) {
       clearInterval(interval);
       dispatch(token, { action: "stop" }).catch(() => {});
     };
-  }, [sharing, token]);
+  }, [sharing, token, active]);
   return (
     <>
       <section className="panel p-5 grid gap-3">
@@ -389,13 +402,68 @@ function Driver({ s, act, token }: { s: State; act: Act; token: string }) {
           Fixes expire after 60 seconds.
         </p>
         <button
-          disabled={offline}
+          disabled={offline || !active}
           className="action"
           onClick={() => toggle(!sharing)}
         >
           {sharing ? "Stop sharing" : "Share bus GPS"}
         </button>
         <p>{msg}</p>
+      </section>
+      <Seats s={s} />
+      <section className="panel p-5 grid gap-4">
+        {s.metrics.trip === "Ready" && (
+          <button
+            className="action"
+            disabled={!s.published || !s.pupils.length}
+            onClick={() => act({ action: "begin" })}
+          >
+            Start trip
+          </button>
+        )}
+        {active && (
+          <>
+            <form
+              className="grid gap-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const f = new FormData(e.currentTarget);
+                act({
+                  action: "report",
+                  note: String(f.get("event")),
+                  delay: Number(f.get("minutes")),
+                });
+              }}
+            >
+              <select name="event">
+                <option>Traffic delay</option>
+                <option>Breakdown</option>
+                <option>Emergency</option>
+                <option>Service resumed</option>
+              </select>
+              <label>
+                Delay in minutes
+                <input
+                  type="number"
+                  min="0"
+                  max="120"
+                  required
+                  name="minutes"
+                  defaultValue="5"
+                />
+              </label>
+              <button>Notify families</button>
+            </form>
+            <button
+              className="action"
+              onClick={async () => {
+                if (await act({ action: "end" })) toggle(false);
+              }}
+            >
+              End trip
+            </button>
+          </>
+        )}
       </section>
       <Tracker bus={s.id} gps={s.gps} />
       <DriverRoute s={s} />
@@ -419,7 +487,22 @@ function Driver({ s, act, token }: { s: State; act: Act; token: string }) {
                       .map((p) => (
                         <div className="row" key={p.id}>
                           {p.name}
-                          {p.status === "Arrived at school" ? (
+                          {active && p.status === "Waiting" && (
+                            <button
+                              onClick={() =>
+                                act({
+                                  action: "ride",
+                                  id: p.id,
+                                  status: "Absent",
+                                })
+                              }
+                            >
+                              Absent
+                            </button>
+                          )}
+                          {!active ||
+                          p.status === "Absent" ||
+                          p.status === "Arrived at school" ? (
                             p.status
                           ) : (
                             <button
@@ -460,7 +543,7 @@ export function Family({ token, back }: { token: string; back?: () => void }) {
             <ArrowLeft />
           </button>
         )}
-        <GraduationCap /> <b>EcoRoute · {s?.role} portal</b>
+        <GraduationCap /> <b>EcoPath · {s?.role} portal</b>
       </header>
       <p>Synthetic school demo · Private invitation · {s?.date}</p>
       {error && <p role="alert">{error}</p>}
@@ -476,7 +559,11 @@ export function Family({ token, back }: { token: string; back?: () => void }) {
                   {s.child.present ? "Present" : "Not marked present"}
                 </small>
                 <h2>{s.child.name}</h2>
-                {s.child.present ? (
+                {s.child.shared ? (
+                  <b>
+                    Shared ride confirmed · {s.stop.time} · {s.stop.name}
+                  </b>
+                ) : s.child.present ? (
                   <>
                     <b>
                       {s.published ? "Assigned" : "Provisional"} ·{" "}
@@ -490,8 +577,111 @@ export function Family({ token, back }: { token: string; back?: () => void }) {
                   <span>No ride scheduled today</span>
                 )}
               </section>
-              {s.role === "student" && <Profile s={s} act={act} />}
-              {s.child.present && <Tracker gps={s.gps} bus={s.stop.bus} />}
+              {!s.child.shared && <Seats s={s} />}
+              {s.child.request ? (
+                <Decision
+                  key={s.child.request.uid}
+                  p={s.child}
+                  s={s}
+                  act={act}
+                />
+              ) : (
+                <Profile s={s} act={act} />
+              )}
+              {s.role === "parent" && !offline && (
+                <section className="panel p-5 grid gap-3">
+                  <strong>Guardian carpool matching</strong>
+                  <p>
+                    Today’s demo · One match per vehicle, within 1.5 km and 10
+                    minutes. Both households must confirm before bus seats are
+                    released.
+                  </p>
+                  {!s.child.consent ? (
+                    <form
+                      className="grid gap-3"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        act({
+                          action: "consent",
+                          decision: "approve",
+                          seats: Number(
+                            new FormData(e.currentTarget).get("offer"),
+                          ),
+                        });
+                      }}
+                    >
+                      <label>
+                        Spare passenger seats
+                        <select name="offer">
+                          <option value="0">Looking for a ride</option>
+                          {[1, 2, 3, 4, 5, 6, 7].map((n) => (
+                            <option key={n} value={n}>
+                              Offer {n} · private vehicle
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <button className="action">Allow matching</button>
+                    </form>
+                  ) : (
+                    <>
+                      {s.child.pair ? (
+                        <>
+                          <p>
+                            {s.child.pair.offering
+                              ? "Your vehicle"
+                              : "Other household’s vehicle"}{" "}
+                            · {s.child.pair.metres} m between stops
+                          </p>
+                          {!s.child.pair.accepted ? (
+                            <button
+                              className="action"
+                              onClick={() =>
+                                act({
+                                  action: "match",
+                                  decision: "approve",
+                                  request_id: s.child.pair!.uid,
+                                })
+                              }
+                            >
+                              Approve shared ride
+                            </button>
+                          ) : (
+                            <b>
+                              {s.child.shared
+                                ? "Confirmed"
+                                : "Waiting for second guardian"}
+                            </b>
+                          )}
+                          <button
+                            onClick={() =>
+                              act({
+                                action: "match",
+                                decision: "reject",
+                                request_id: s.child.pair!.uid,
+                              })
+                            }
+                          >
+                            Decline match
+                          </button>
+                        </>
+                      ) : (
+                        <p>Waiting for a compatible present rider.</p>
+                      )}
+                      <button
+                        onClick={() =>
+                          act({ action: "consent", decision: "reject" })
+                        }
+                      >
+                        Withdraw consent
+                      </button>
+                    </>
+                  )}
+                </section>
+              )}
+              {s.child.present && !s.child.shared && (
+                <Tracker gps={s.gps} bus={s.stop.bus} />
+              )}
               <section className="panel p-5">
                 <strong>Today’s activity</strong>
                 {!s.child.events.length && <p>Waiting for attendance.</p>}
@@ -611,9 +801,9 @@ export function Portals({ data, save, manage, scope }: Props) {
       </section>
     );
   const state = s;
-  const people = s.pupils.filter((p) => p.present);
+  const people = s.pupils.filter((p) => p.present && !p.shared);
   const child = s.pupils.find((p) => p.id === childId) ?? s.pupils[0];
-  const locked = s.pupils.some((p) => p.status !== "Waiting");
+  const locked = s.trips.some((t) => t !== "Ready");
   const filtered = s.pupils.filter((p) =>
     (p.name + " " + p.grade).toLowerCase().includes(query.trim().toLowerCase()),
   );
@@ -706,32 +896,43 @@ export function Portals({ data, save, manage, scope }: Props) {
     const next = structuredClone(data),
       record = next.pupils.find((o) => o.id === p.id);
     if (!record || !p.request) return;
+    const r = p.request;
     Object.assign(record, {
-      name: p.request.name,
-      grade: p.request.grade,
-      stop: p.request.stop,
+      name: r.name,
+      grade: r.grade,
+      stop: r.target === "pickup" ? r.stop : record.stop,
     });
-    const issue = save(next);
-    if (issue) return M(issue);
-    await act({ action: "review", id: p.id });
-    M(
-      "Roster updated for next session. Signed-in admins should save to Supabase.",
-    );
+    const problem = validate(next);
+    if (problem) return M(problem);
+    if (
+      await act({
+        action: "review",
+        id: p.id,
+        decision: "approve",
+        checked: true,
+        request_id: r.uid,
+      })
+    ) {
+      M(
+        save(next) ||
+          "Approved for today. Re-optimize pickups and publish before departure. Return changes apply to daily records only.",
+      );
+    }
   }
   const link = location.href.split("#")[0] + "#portal/" + invite;
   return (
     <fieldset className="portal grid gap-4" disabled={busy || loading}>
       <section className="dispatchHero">
         <small>
-          Daily dispatch · {s.date} ·{" "}
+          Daily dispatch · {people.length} by bus · {s.date} ·{" "}
           {offline ? "Offline rehearsal" : "Private demo"}
         </small>
         <h2>
-          {people.length} / {s.pupils.length} present
+          {s.pupils.filter((p) => p.present).length} / {s.pupils.length} present
         </h2>
         <span>
           {locked
-            ? "Boarding started · Roster locked"
+            ? "Dispatch locked · Trip started"
             : s.published
               ? "Route published"
               : "Attendance open · Route pending"}
@@ -808,18 +1009,24 @@ export function Portals({ data, save, manage, scope }: Props) {
       {s.pupils
         .filter((p) => p.request)
         .map((p) => (
-          <section key={p.id} className="panel p-5 grid gap-3">
-            <strong>Update from {p.name}</strong>
-            <p>
-              {p.request!.name} · {p.request!.grade} ·{" "}
-              {s.stops.find((x) => x.id === p.request!.stop)?.name} ·{" "}
-              {p.request!.note}
-            </p>
-            <button className="action" onClick={() => accept(p)}>
-              Accept for next session
-            </button>
-          </section>
+          <Decision
+            key={p.request!.uid}
+            p={p}
+            s={s}
+            act={act}
+            accept={() => accept(p)}
+          />
         ))}
+      {s.audit.length > 0 && (
+        <details className="panel p-4">
+          <summary>Decision and incident log</summary>
+          {s.audit.map((e, i) => (
+            <p key={i}>
+              {new Date(e.at).toLocaleTimeString()} · {e.child} {e.text}
+            </p>
+          ))}
+        </details>
+      )}
       <div className="grid xl:grid-cols-2 gap-4 items-start">
         <section className="panel p-5 grid gap-3">
           <strong>Attendance</strong>
@@ -866,9 +1073,11 @@ export function Portals({ data, save, manage, scope }: Props) {
                 />
                 {p.name} · {p.grade}
                 <p>
-                  {p.present
-                    ? label(s.stops.find((x) => x.id === p.stop)!.bus)
-                    : "—"}
+                  {p.shared
+                    ? "Shared ride"
+                    : p.present
+                      ? label(s.stops.find((x) => x.id === p.stop)!.bus)
+                      : "—"}
                 </p>
               </label>
             ))}

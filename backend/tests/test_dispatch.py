@@ -46,6 +46,8 @@ def test_portals(monkeypatch):
     assert post(key, "publish", version=0).status_code == 409
     plan = [[[0, 0], [1, 2700], [0, 3600]]] + [[[0, 0], [0, 0]]] * 7
     assert post(key, "publish", version=1, plan=plan).status_code == 200
+    assert post(driver, "gps", lat=28, lng=77).status_code == 409
+    assert post(driver, "begin").status_code == 200
     assert post(driver, "ride", id=2).status_code == 409
     assert post(driver, "ride", id=1).status_code == 200
     assert post(key, "mark", ids=[1], version=2).status_code == 409
@@ -60,3 +62,73 @@ def test_portals(monkeypatch):
     assert read(parent).status_code == 403
     assert post(key, "close").status_code == 200
     assert read(driver).status_code == 403
+
+
+def test_two_stage_authorization_and_carpool():
+    key = client.post(
+        path,
+        json=dict(
+            seats=[2] * 8,
+            drivers=["D"] * 8,
+            pupils=[dict(id=i, name=f"Child {i}", grade="6", stop=0) for i in (1, 2)],
+            stops=[dict(id=i, name=f"S{i}", time="07:20", bus=i) for i in (0, 1)],
+        ),
+    ).json()["key"]
+
+    def token(role, n=1):
+        return post(key, "invite", role=role, id=n).json()["token"]
+
+    child, parent, other = token("student"), token("parent"), token("parent", 2)
+    info = dict(name="Child 1", grade="6", stop=1)
+
+    def request(user, target):
+        return post(user, "submit", target=target, **info).json()["child"]["request"][
+            "uid"
+        ]
+
+    uid = request(child, "pickup")
+    decision = dict(decision="approve", request_id=uid, checked=True, id=1)
+    assert post(key, "review", **decision).status_code == 409
+    assert post(key, "guardian", **decision).status_code == 403
+    assert post(other, "guardian", **decision).status_code == 409
+    assert post(parent, "guardian", **decision).status_code == 200
+    assert read(child).json()["child"]["stop"] == 0
+    assert (
+        post(key, "review", id=1, decision="reject", request_id=uid).status_code == 409
+    )
+    assert (
+        post(
+            key,
+            "review",
+            id=1,
+            decision="reject",
+            request_id=uid,
+            note="Unsafe crossing",
+        ).status_code
+        == 200
+    )
+    assert read(parent).json()["child"]["stop"] == 0
+    uid = request(parent, "drop-off")
+    decision["request_id"] = uid
+    assert post(key, "review", **decision).status_code == 200
+    assert read(child).json()["drop"] == "S1"
+    assert post(key, "review", **decision).status_code == 409
+    assert post(key, "mark", ids=[1, 2], version=0, present=True).status_code == 200
+    post(parent, "consent", decision="approve", seats=1)
+    post(other, "consent", decision="approve")
+    pair = read(parent).json()["child"]["pair"]
+    assert "other" not in pair
+    assert (
+        post(parent, "match", decision="approve", request_id=pair["uid"]).status_code
+        == 200
+    )
+    assert read(child).json()["metrics"]["available"] == 0
+    assert (
+        post(other, "match", decision="approve", request_id=pair["uid"]).status_code
+        == 200
+    )
+    assert read(child).json()["child"]["shared"]
+    assert read(child).json()["metrics"]["available"] == 2
+    assert post(parent, "consent", decision="reject").status_code == 200
+    assert not read(child).json()["child"]["shared"]
+    post(key, "close")

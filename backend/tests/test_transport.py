@@ -68,7 +68,7 @@ def test_windows_bundle_and_replay():
     from math import ceil
 
     page = TestClient(app).get("/")
-    assert page.status_code == 200 and "EcoRoute" in page.text
+    assert page.status_code == 200 and "EcoPath" in page.text
     replay = json.loads((rides.database.parent / "data/replay.json").read_text())
     scenario = replay["scenario"]
     assert sum(scenario["demand"]) == 200

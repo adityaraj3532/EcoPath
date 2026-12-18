@@ -127,7 +127,7 @@ function App() {
   if (/^#ride\/[A-Za-z0-9_-]+$/.test(location.hash))
     return (
       <main className="dash max-w-xl p-5 mx-auto">
-        <h1>EcoRoute</h1>
+        <h1>EcoPath</h1>
         <Rides guest={location.hash.slice(6)} />
       </main>
     );
@@ -151,7 +151,7 @@ function App() {
         <section>
           <div className="brand">
             <Leaf />
-            EcoRoute
+            EcoPath
           </div>
           {!role ? (
             <>
@@ -244,7 +244,7 @@ function App() {
           <span className="bg-emerald-700 p-2 rounded-xl text-white">
             <Leaf />
           </span>
-          EcoRoute
+          EcoPath
         </div>
         <div className="my-auto py-14 mx-auto w-full max-w-[390px]" key="login">
           <form
