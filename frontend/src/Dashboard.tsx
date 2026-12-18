@@ -22,7 +22,7 @@ import { Count, Journey } from "./Journey";
 import { Fragment, useMemo, useState } from "react";
 import { ChevronRight, Clock, ShieldCheck } from "lucide-react";
 import { Chip } from "./Live";
-import {offline, type Role} from "./dispatch";
+import { offline, type Role } from "./dispatch";
 import {
   Pause,
   Play,
@@ -562,6 +562,15 @@ export function Dashboard({
                   pick(i);
                   go(3);
                 }}
+              />
+            )}
+            {page === 1 && (
+              <Portals
+                studentsOnly
+                data={data}
+                save={save}
+                manage={() => go(1)}
+                scope={admin ? "school." + admin.name : "demo"}
               />
             )}
             {page === 1 && <Import data={data} save={save} />}

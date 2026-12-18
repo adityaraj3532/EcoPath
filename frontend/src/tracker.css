@@ -252,7 +252,8 @@ html[data-theme] .tracker .trackList button {
   z-index: 1;
 }
 .trackList button.served i {
-  background: #69768b;
+  background: #15803d;
+  border-color: #15803d;
   color: white;
 }
 .trackList .myRow {
@@ -337,8 +338,8 @@ html[data-theme] .tracker .leaflet-control-attribution a {
   border: 3px solid #365df4;
   color: #183366;
 }
-.trackPin.passed span {
-  background: #65768d;
+.trackPin.passed:not(.school) span {
+  background: #15803d;
   border-color: white;
   color: #fff;
 }

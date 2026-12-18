@@ -112,7 +112,7 @@ export function StopTable({
         <tbody>
           {route.map((o, i) => (
             <tr key={o.id} className={o.id === highlight ? "mine" : ""}>
-              <td>{i + 1}</td>
+              <td><span className={o.done ? "chip done" : ""}>{i + 1}</span></td>
               <td>
                 <b>{o.name}</b>
                 {o.id === highlight && " · your stop"}

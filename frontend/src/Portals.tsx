@@ -558,133 +558,6 @@ function progress(s: State) {
     ? "Bus is " + ahead + " stop" + (ahead > 1 ? "s" : "") + " away from you"
     : "Your stop is next · get ready";
 }
-/** Detects the student's location and suggests the nearest stops and buses. */
-function FindMyBus({ s, act }: { s: State; act: Act }) {
-  const [found, setFound] = useState<{ id: number; m: number }[]>(),
-    [msg, note] = useState("");
-  function near(lat: number, lng: number) {
-    return roads.points
-      .map(([x, y], i) => ({
-        id: roads.ids[i],
-        m: Math.round(Math.hypot((y - lat) * 111000, (x - lng) * 105000)),
-      }))
-      .filter((o) => o.id >= 0 && s.choices.some((c) => c.id === o.id))
-      .sort((a, b) => a.m - b.m)
-      .slice(0, 3);
-  }
-  function detect() {
-    if (!navigator.geolocation)
-      return note("Location is not available in this browser.");
-    note("Detecting your location…");
-    navigator.geolocation.getCurrentPosition(
-      ({ coords }) => {
-        const list = near(coords.latitude, coords.longitude);
-        if (!list.length || list[0].m > 3000) {
-          setFound(undefined);
-          return note(
-            "You are outside the Kalyan, Maharashtra demo area. Try “Use a demo location”.",
-          );
-        }
-        setFound(list);
-        note("Nearest stops to your location");
-      },
-      () => note("Location permission denied. Try “Use a demo location”."),
-      { timeout: 10000 },
-    );
-  }
-  function demo() {
-    const n = 1 + Math.floor(Math.random() * (roads.points.length - 1));
-    const [x, y] = roads.points[n];
-    setFound(near(y + 0.0012, x - 0.0009));
-    note("Demo location in Kalyan, Maharashtra · nearest stops");
-  }
-  const pending = !!s.child.request;
-  return (
-    <section className="panel p-5 grid gap-3">
-      <strong className="flex items-center gap-2">
-        <MapPin size={18} />
-        Find my bus from my location
-      </strong>
-      <p>
-        We find the pickup stops closest to you and the bus that serves each.
-        Your coordinates stay on this device; only the chosen stop is sent to
-        the school for approval.
-      </p>
-      <div className="flex gap-3 flex-wrap">
-        <button className="action" onClick={detect}>
-          Detect my location
-        </button>
-        <button onClick={demo}>Use a demo location</button>
-      </div>
-      {msg && <b role="status">{msg}</b>}
-      {found && (
-        <div className="overflow-auto">
-          <table className="data">
-            <thead>
-              <tr>
-                <th>Stop</th>
-                <th>Walk</th>
-                <th>Bus</th>
-                <th>Pickup</th>
-                <th>Seats free</th>
-                <th></th>
-              </tr>
-            </thead>
-            <tbody>
-              {found.map(({ id, m }) => {
-                const c = s.choices.find((o) => o.id === id)!;
-                const mine = c.id === s.child.stop;
-                return (
-                  <tr key={id} className={mine ? "mine" : ""}>
-                    <td>
-                      <b>{c.name}</b>
-                    </td>
-                    <td>
-                      {m} m · {Math.max(1, Math.round(m / 80))} min
-                    </td>
-                    <td>{label(c.bus)}</td>
-                    <td>{c.time}</td>
-                    <td>{c.available}</td>
-                    <td>
-                      {mine ? (
-                        <Chip text="Your stop" />
-                      ) : (
-                        <button
-                          disabled={pending || c.available <= 0}
-                          onClick={async () => {
-                            if (
-                              await act({
-                                action: "submit",
-                                target: "pickup",
-                                name: s.child.name,
-                                grade: s.child.grade,
-                                stop: c.id,
-                                note:
-                                  "Nearest stop to my location · " + m + " m",
-                              })
-                            )
-                              note(
-                                "Sent to admin: assign " +
-                                  label(c.bus) +
-                                  " at " +
-                                  c.name,
-                              );
-                          }}
-                        >
-                          {pending ? "Request pending" : "Assign me this bus"}
-                        </button>
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </section>
-  );
-}
 function Stat({
   icon: Icon,
   label: name,
@@ -929,7 +802,6 @@ export function Family({
     : [
         ["Overview", "p-top"],
         [role === "parent" ? "My child" : "My transport", "p-child"],
-        ["Find my bus", "p-find"],
         ["Stop timings", "p-times"],
         ["Live map", "p-map"],
         ["Activity", "p-log"],
@@ -1040,11 +912,6 @@ export function Family({
                   // Only parents ask for a new pickup or drop-off.
                   role === "parent" && <Profile s={s} act={act} />
                 )}
-              </Page>
-              <Page id="p-find">
-                <div id="p-find">
-                  <FindMyBus s={s} act={act} />
-                </div>
               </Page>
               {!s.child.present && (
                 <>
@@ -1281,6 +1148,7 @@ function Boarding({ s, bus, query }: { s: State; bus: number; query: string }) {
   );
 }
 type Props = {
+  studentsOnly?: boolean;
   data: Records;
   save: (next: Records) => string;
   manage: () => void;
@@ -1323,7 +1191,7 @@ export async function demoPortal(role: Exclude<Role, "admin">) {
   if (offline) offlineKey = "admin";
   return token;
 }
-export function Portals({ data, save, manage, scope }: Props) {
+export function Portals({ data, save, manage, scope, studentsOnly }: Props) {
   const storage = "ecopath.kalyan.dispatch." + scope;
   const store = scope === "demo" ? localStorage : sessionStorage;
   const [key, K] = useState(() => {
@@ -1371,6 +1239,27 @@ export function Portals({ data, save, manage, scope }: Props) {
     }
   }
   if (preview) return <Family token={preview} back={() => V("")} />;
+  if (studentsOnly && !s)
+    return (
+      <section className="panel p-5 grid gap-3">
+        <strong>Absent students & parent boarding requests</strong>
+        {key && !error ? (
+          <p>Loading attendance…</p>
+        ) : (
+          <>
+            <p>Start attendance to see absences and review boarding changes.</p>
+            {error && <p role="alert">{error}</p>}
+            <button
+              className="action justify-self-start"
+              disabled={loading}
+              onClick={begin}
+            >
+              Start attendance
+            </button>
+          </>
+        )}
+      </section>
+    );
   if (!s)
     return (
       <section className="panel p-6 grid gap-4">
@@ -1442,7 +1331,7 @@ export function Portals({ data, save, manage, scope }: Props) {
     vehicle_cost: perBus,
     window: WINDOW,
   };
-  const absences = s.pupils.filter((p) => p.cancelled);
+  const absences = s.pupils.filter((p) => p.status === "Absent" || p.cancelled);
   const baseline = orders(roster, scenario).map((p) => schedule(p, scenario));
   const valid = result?.version === s.version ? result : undefined;
   async function solve() {
@@ -1544,6 +1433,51 @@ export function Portals({ data, save, manage, scope }: Props) {
           "Approved for today. Re-optimize pickups and publish before departure. Return changes apply to daily records only.",
       );
     }
+  }
+  if (studentsOnly) {
+    const requests = s.pupils.filter((p) => p.request?.origin === "parent");
+    const stopName = (id: number) =>
+      s.stops.find((stop) => stop.id === id)?.name ?? "Unassigned";
+    return (
+      <fieldset className="portal grid gap-4 min-w-0" disabled={busy}>
+        {error && <p role="alert">{error}</p>}
+        {msg && <p role="status">{msg}</p>}
+        <div className="grid lg:grid-cols-2 gap-4">
+          <section className="panel p-5 min-w-0">
+            <strong>Absent students · {absences.length}</strong>
+            <p>{s.date}</p>
+            <div className="max-h-80 overflow-auto">
+              {!absences.length && <p>No absences reported.</p>}
+              {absences.map((p) => (
+                <div key={p.id} className="py-3">
+                  <b>
+                    {p.name} · {reg(p.id)}
+                  </b>
+                  <p>
+                    {p.grade} · {stopName(p.stop)} ·{" "}
+                    {p.cancelled ? "Ride cancelled" : "Absent"}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </section>
+          <section className="panel p-5 min-w-0">
+            <strong>Parent boarding requests · {requests.length}</strong>
+            {!requests.length && <p>No pending boarding changes.</p>}
+            <div className="max-h-96 overflow-auto">
+              {requests.map((p) => (
+                <div className="py-2" key={p.request!.uid + "-" + p.id}>
+                  <p>
+                    {reg(p.id)} · Current pickup · {stopName(p.stop)}
+                  </p>
+                  <Decision p={p} s={s} act={act} accept={() => accept(p)} />
+                </div>
+              ))}
+            </div>
+          </section>
+        </div>
+      </fieldset>
+    );
   }
   const link = location.href.split("#")[0] + "#portal/" + invite;
   return (

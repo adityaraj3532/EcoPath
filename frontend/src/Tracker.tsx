@@ -1,4 +1,4 @@
-import {initial} from "./records";
+import { initial } from "./records";
 import { Streets } from "./Streets";
 import "leaflet/dist/leaflet.css";
 import type { Route as Schedule } from "./planning";
@@ -8,7 +8,6 @@ import {
   MapPin,
   Navigation,
   School,
-  Check,
   Plus,
   Minus,
   Maximize,
@@ -365,16 +364,22 @@ function Tracker({
                 type="button"
                 key={o.id}
                 aria-pressed={focus === i}
-                className={i === mine ? "myRow" : o.done ? "served" : ""}
+                className={
+                  (i === mine ? "myRow " : "") + (o.done ? "served" : "")
+                }
                 onClick={() => {
                   go(i);
                   map?.getContainer().scrollIntoView({ block: "nearest" });
                 }}
               >
-                <i>{o.done ? <Check size={13} /> : i + 1}</i>
+                <i>{i + 1}</i>
                 <div>
                   <b>{o.name}</b>
-                  {i === mine && <em>Your stop</em>}
+                  {o.done ? (
+                    <em>{i === mine ? "Your stop · Reached" : "Reached"}</em>
+                  ) : (
+                    i === mine && <em>Your stop</em>
+                  )}
                   {i === upcoming && i !== mine && <em>Next stop</em>}
                 </div>
                 <time>{stopTime(o)}</time>
@@ -464,7 +469,7 @@ function Tracker({
               select={() => go(i)}
               layer={i === mine ? 500 : 0}
             >
-              <span>{o.done ? <Check size={16} /> : i + 1}</span>
+              <span>{i + 1}</span>
               {i === mine && <b>Your stop</b>}
             </Pin>
           ))}
@@ -557,7 +562,9 @@ const plan = replay.plan.find((r) => r.length >= 6)!,
   speed = 12;
 const sample = plan.slice(1, -1).map(([n, t], i) => ({
   id: roads.ids[n],
-  name: initial.stops.find(stop=>stop.id===roads.ids[n])?.name ?? "Pickup " + (i + 1),
+  name:
+    initial.stops.find((stop) => stop.id === roads.ids[n])?.name ??
+    "Pickup " + (i + 1),
   bus: 0,
   time: clock(t),
   waiting: 0,
