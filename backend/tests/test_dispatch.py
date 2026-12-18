@@ -71,7 +71,8 @@ def test_portals(monkeypatch):
     assert not read(link("parent", 2)).json()["gps"]
     assert post(driver, "ride", id=1, status="Arrived at school").status_code == 200
     assert "Arrived at school" in read(parent).text
-    monkeypatch.setattr(dispatch, "time", lambda: 9999999999)
+    later = dispatch.time() + 61
+    monkeypatch.setattr(dispatch, "time", lambda: later)
     assert not read(parent).json()["gps"]
     link("parent")
     assert read(parent).status_code == 403
@@ -153,7 +154,9 @@ def test_admin_authorization_and_seats():
     post(key, "close")
 
 
-def test_bus_status_stops_and_parent_cancel():
+def test_bus_status_stops_and_parent_cancel(monkeypatch):
+    now = dispatch.datetime(2026, 12, 18, 21, 59, tzinfo=dispatch.IST)
+    monkeypatch.setattr(dispatch, "now_ist", lambda: now)
     roster = dict(
         seats=[2] + [0] * 9,
         drivers=[f"D{n}" for n in range(10)],
@@ -180,18 +183,29 @@ def test_bus_status_stops_and_parent_cancel():
     )
     assert read(parent).json()["bus"]["departs"] == "07:40"
 
-    # A parent's cancellation re-plans and re-publishes automatically.
-    assert post(parent, "cancel", status="Absent").status_code == 200
+    student = post(key, "invite", role="student", id=2).json()["token"]
+    def report(status):
+        return post(parent, "cancel", status=status, pickup_date="2026-12-19")
+    assert post(parent, "cancel", status="Absent", pickup_date="2026-12-18").status_code == 409
+    assert report("Absent").status_code == 200
+    assert read(parent).json()["child"]["status"] == "Waiting"
+    assert report("Waiting").status_code == 200
+    assert report("Absent").status_code == 200
+    now = now.replace(hour=22, minute=0)
+    dispatch.nightly_tick()
+    assert report("Waiting").status_code == 409
     assert read(parent).json()["child"]["status"] == "Absent"
     admin = read(key).json()
-    assert admin["published"] and "absent" in admin["replanned"]["reason"]
-    assert admin["fleet"][0]["riders"] == 1
-    assert admin["fleet"][1]["status"] == "Not in service"
-
-    # Restoring re-plans too and keeps the pickup near its usual time.
-    assert post(parent, "cancel", status="Waiting").status_code == 200
-    admin = read(key).json()
-    assert admin["published"] and "07:15" <= admin["stops"][0]["time"] <= "07:45"
+    assert admin["published"] and admin["fleet"][0]["riders"] == 1
+    assert admin["date"] == "2026-12-19"
+    assert admin["plan"][0][-1][1] <= 4200
+    stop = read(student).json()["stop"]
+    assert "07:20" <= stop["time"] <= "07:40"
+    assert stop["time"] in read(driver).json()["notice"]["text"]
+    assert "Bus 01" in read(student).json()["child"]["events"][0]["text"]
+    now += dispatch.timedelta(hours=9)
+    assert read(key).json()["version"] == admin["version"]
+    assert read(parent).json()["child"]["status"] == "Absent"
 
     # Driver marks stops; only while the trip is active.
     assert post(driver, "stopdone", stop=0, status="Completed").status_code == 409
@@ -203,8 +217,7 @@ def test_bus_status_stops_and_parent_cancel():
     assert post(driver, "stopdone", stop=0, status="Awaiting").status_code == 200
     assert not read(driver).json()["route"][0]["done"]
 
-    # Parent can still cancel before boarding, but not restore once moving.
-    assert post(parent, "cancel", status="Absent").status_code == 200
+    assert post(parent, "cancel", status="Absent").status_code == 409
     assert post(parent, "cancel", status="Waiting").status_code == 409
     assert post(driver, "ride", id=2).status_code == 200
     assert post(driver, "ride", id=2, status="Arrived at school").status_code == 200

@@ -4,7 +4,8 @@ import {
   schedule,
   clock,
   minute,
-  leanWithin,
+  lean,
+  check,
   perBus,
   type Plan,
 } from "./planning";
@@ -21,6 +22,7 @@ export type Child = Omit<Records["pupils"][number], "archived"> & {
   footprint?: number;
   /** Set while a parent has cancelled today's ride. */
   cancelled?: boolean;
+  absence_date?: string;
   request?: {
     uid: string;
     stage: string;
@@ -76,6 +78,8 @@ export type State = {
     segments: { name: string; available: number }[];
   };
   date: string;
+  nextDate: string;
+  cutoffClosed: boolean;
   id: number;
   pupils: Child[];
   stops: Stop[];
@@ -106,10 +110,12 @@ export type State = {
   key?: string;
   token?: string;
 };
-export const offline = location.protocol === "file:" ||
+export const offline =
+  location.protocol === "file:" ||
   new URLSearchParams(location.search).get("standalone") === "1";
 export const label = (i: number) => "Bus " + String(i + 1).padStart(2, "0");
 export type Action = {
+  pickup_date?: string;
   action: string;
   seats?: number;
   target?: string;
@@ -172,7 +178,7 @@ type Drill = State & {
 };
 let drill: Drill | undefined;
 /** Daily plans keep each pickup within this many minutes of its usual time. */
-export const WINDOW = 15;
+export const WINDOW = 10;
 // Offline twin of the server's automatic re-plan: fewest buses for the
 // students still riding, pickups near their usual time.
 function replan(d: Drill, reason: string) {
@@ -182,7 +188,13 @@ function replan(d: Drill, reason: string) {
   const demand = ids.map(
     (id) => d.pupils.filter((p) => rides(p) && p.stop === id).length,
   );
-  if (!demand.some(Boolean)) return;
+  if (demand.reduce((a, b) => a + b, 0) !== d.pupils.filter(rides).length) {
+    d.audit.unshift({
+      text: "Unmapped pickup needs admin review",
+      at: Date.now(),
+    });
+    return;
+  }
   const s = {
     demand,
     times: ids.map((id) => minute(d.usual[id] ?? "07:20")),
@@ -204,7 +216,15 @@ function replan(d: Drill, reason: string) {
   );
   let plan: Plan, window: number;
   try {
-    ({ plan, window } = leanWithin(s, current));
+    window = WINDOW;
+    plan = demand.some(Boolean)
+      ? lean(s, current)
+      : d.buses.map(() => [
+          [0, 0],
+          [0, 0],
+        ]);
+    const problem = check(plan, s);
+    if (problem) throw Error(problem);
   } catch (e) {
     d.failed = d.version;
     d.audit.unshift({ text: "Automatic re-plan failed: " + e, at: Date.now() });
@@ -252,6 +272,83 @@ function replan(d: Drill, reason: string) {
     at,
   });
 }
+function pickupClock() {
+  const india = new Date(Date.now() + 330 * 60000);
+  const cutoffClosed = india.getUTCHours() >= 22;
+  const nextDate = new Date(+india + 86400000).toISOString().slice(0, 10);
+  return {
+    date: cutoffClosed ? nextDate : india.toISOString().slice(0, 10),
+    nextDate,
+    cutoffClosed,
+  };
+}
+
+function advance(d: Drill) {
+  const clock = pickupClock();
+  const changed = clock.date > d.date;
+  Object.assign(d, clock);
+  if (!changed) return;
+  Object.assign(d, {
+    gps: {},
+    trips: Array(10).fill("Ready"),
+    delays: Array(10).fill(0),
+    departs: Array(10).fill(""),
+    done: d.buses.map(() => []),
+    planned: d.buses.map(() => []),
+    plan: null,
+    published: false,
+    replanned: null,
+    version: d.version + 1,
+  });
+  for (const p of d.pupils) {
+    p.present = true;
+    p.events = [];
+    p.status = "Waiting";
+    delete p.cancelled;
+    delete p.footprint;
+    if (p.absence_date === d.date) {
+      p.cancelled = true;
+      p.status = "Absent";
+      p.events.push({
+        text: "Parent reported absence for " + d.date,
+        at: Date.now(),
+      });
+    }
+    delete p.absence_date;
+  }
+  replan(d, "10 PM schedule · " + d.date);
+  const at = Date.now();
+  d.notices = d.planned.map((ids, i) => {
+    const first = d.stops.find((o) => o.id === ids[0]);
+    return {
+      at,
+      text:
+        d.date +
+        " · " +
+        label(i) +
+        " · " +
+        (!d.published
+          ? "Awaiting admin review"
+          : first
+            ? "First pickup " + first.time
+            : "No pickups"),
+    };
+  });
+  for (const p of d.pupils.filter((p) => !p.cancelled)) {
+    const o = d.stops.find((o) => o.id === p.stop)!;
+    p.events.unshift({
+      at,
+      text:
+        "New schedule from school · " +
+        d.date +
+        " · " +
+        (d.published
+          ? label(o.bus) + " · " + o.time + " · " + o.name
+          : "Awaiting admin review"),
+    });
+  }
+}
+
 export async function start(data: Records) {
   const pupils = data.pupils.filter((p) => !p.archived),
     drivers = data.buses.map((b) => b.driver);
@@ -268,7 +365,7 @@ export async function start(data: Records) {
     key: "admin",
     buses: data.buses,
     role: "admin",
-    date: new Date().toLocaleDateString(),
+    ...pickupClock(),
     drivers,
     pupils: pupils.map((p) => ({
       ...p,
@@ -302,6 +399,7 @@ export async function start(data: Records) {
 export async function dispatch(key: string, c?: Action): Promise<State> {
   if (!offline) return send(key, c);
   if (!drill) throw Error("Start a new attendance session.");
+  advance(drill);
   const d = drill,
     [kind, code] = key.split("/"),
     role = kind as Role,
@@ -411,7 +509,9 @@ export async function dispatch(key: string, c?: Action): Promise<State> {
       case "adopt": {
         // Offline twin of the server's adopt: the admin applied a schedule.
         if (c.version !== d.version)
-          throw Error("A parent changed attendance. The plan was refreshed: apply again.");
+          throw Error(
+            "A parent changed attendance. The plan was refreshed: apply again.",
+          );
         const plan = c.plan!,
           down = c.down ?? [];
         const before = new Map(
@@ -444,7 +544,9 @@ export async function dispatch(key: string, c?: Action): Promise<State> {
         });
         // Every stop has its new bus now, so rider counts are final.
         plan.forEach((path, bus) => {
-          const first = path.length > 2 && d.stops.find((o) => o.id === roads.ids[path[1][0]]);
+          const first =
+            path.length > 2 &&
+            d.stops.find((o) => o.id === roads.ids[path[1][0]]);
           d.notices[bus] = {
             at,
             text: down.includes(bus)
@@ -484,9 +586,17 @@ export async function dispatch(key: string, c?: Action): Promise<State> {
         d.plan = plan;
         d.published = true;
         d.version++;
-        d.replanned = { at, reason: "schedule applied by admin", buses, window: WINDOW };
+        d.replanned = {
+          at,
+          reason: "schedule applied by admin",
+          buses,
+          window: WINDOW,
+        };
         d.audit.unshift({
-          text: "Schedule applied by admin · " + buses + " buses · all portals updated",
+          text:
+            "Schedule applied by admin · " +
+            buses +
+            " buses · all portals updated",
           at,
         });
         break;
@@ -579,19 +689,37 @@ export async function dispatch(key: string, c?: Action): Promise<State> {
         break;
       case "gps": {
         const previous = d.gps[id];
-        const fix: GPS = { simulated: !!c.simulated, accuracy: c.accuracy, lat: c.lat!, lng: c.lng!, at };
+        const fix: GPS = {
+          simulated: !!c.simulated,
+          accuracy: c.accuracy,
+          lat: c.lat!,
+          lng: c.lng!,
+          at,
+        };
         d.gps[id] = fix;
-        const stop = routeStops(id).find(o => !d.done[id].includes(o.id));
-        if (!stop || !previous || at - previous.at < 3000 || at - previous.at > 15000) break;
+        const stop = routeStops(id).find((o) => !d.done[id].includes(o.id));
+        if (
+          !stop ||
+          !previous ||
+          at - previous.at < 3000 ||
+          at - previous.at > 15000
+        )
+          break;
         const index = roads.ids.indexOf(stop.id);
         if (index <= 0) break;
         const [x, y] = roads.points[index];
-        const nearby = (point: GPS) => !point.simulated && point.accuracy != null &&
-          point.accuracy <= 30 && Math.hypot((point.lng - x) * 105000, (point.lat - y) * 111000) <= 50;
+        const nearby = (point: GPS) =>
+          !point.simulated &&
+          point.accuracy != null &&
+          point.accuracy <= 30 &&
+          Math.hypot((point.lng - x) * 105000, (point.lat - y) * 111000) <= 50;
         if (nearby(previous) && nearby(fix)) {
           d.done[id].push(stop.id);
-          group(id).filter(p => p.stop === stop.id)
-            .forEach(p => log(p, label(id) + " reached " + stop.name + " · GPS"));
+          group(id)
+            .filter((p) => p.stop === stop.id)
+            .forEach((p) =>
+              log(p, label(id) + " reached " + stop.name + " · GPS"),
+            );
         }
         break;
       }
@@ -603,33 +731,18 @@ export async function dispatch(key: string, c?: Action): Promise<State> {
         log(child, c.status!);
         break;
       case "cancel": {
-        const p = d.pupils.find((o) => o.id === id)!,
-          bus = assigned(p);
-        if (!p.present) throw Error("Not on today's bus roster.");
-        if (c.status === "Absent") {
-          if (p.status !== "Waiting" || d.trips[bus] === "Completed")
-            throw Error("The ride can only be cancelled before boarding.");
-          p.status = "Absent";
-          p.cancelled = true;
-          log(p, "Parent reported absence for today");
-        } else {
-          if (p.status !== "Absent" || p.cancelled === undefined)
-            throw Error("Only a ride cancelled by a parent can be restored.");
-          if (d.trips[bus] !== "Ready")
-            throw Error("The trip has already started.");
-          delete p.cancelled;
-          p.status = "Waiting";
-          log(p, "Parent withdrew today’s absence report");
-        }
-        d.audit.unshift({ child: p.id, text: p.events[0].text, at });
-        d.version++;
-        if (d.trips.every((x) => x === "Ready")) {
-          const was = d.published;
-          d.published = false;
-          replan(d, p.name + (c.status === "Absent" ? " absent" : " back"));
-          // An absence never invalidates the old plan.
-          if (!d.published && was && c.status === "Absent") d.published = true;
-        }
+        if (role !== "parent" || d.cutoffClosed || c.pickup_date !== d.nextDate)
+          throw Error("Changes close at 10 PM IST the night before pickup.");
+        const p = d.pupils.find((p) => p.id === id)!;
+        if (c.status === "Absent") p.absence_date = d.nextDate;
+        else delete p.absence_date;
+        log(
+          p,
+          (p.absence_date
+            ? "Parent reported absence for "
+            : "Parent withdrew absence for ") + d.nextDate,
+        );
+        d.audit.unshift({ child: id, text: p.events[0].text, at });
         break;
       }
       case "busstatus": {

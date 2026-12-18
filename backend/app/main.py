@@ -1,4 +1,28 @@
 import os
+import asyncio
+import logging
+from contextlib import asynccontextmanager
+from .dispatch import nightly_tick
+
+
+async def run_dispatch_clock():
+    while True:
+        try:
+            await asyncio.to_thread(nightly_tick)
+        except Exception:
+            logging.exception("Overnight dispatch failed")
+        await asyncio.sleep(10)
+
+
+@asynccontextmanager
+async def lifespan(app):
+    task = asyncio.create_task(run_dispatch_clock())
+    try:
+        yield
+    finally:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+
 
 import httpx
 from dotenv import load_dotenv
@@ -8,7 +32,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 load_dotenv()
 url = os.getenv("SUPABASE_URL", "").rstrip("/")
 key = os.getenv("SUPABASE_PUBLISHABLE_KEY", "")
-app = FastAPI(title="EcoRoute", version="0.1.0")
+app = FastAPI(lifespan=lifespan, title="EcoRoute", version="0.1.0")
 
 
 @app.get("/api/v1/config")

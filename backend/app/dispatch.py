@@ -48,6 +48,7 @@ class Roster(Model):
 
 
 class Command(Model):
+    pickup_date: str = ""
     action: Literal[
         "invite",
         "mark",
@@ -97,8 +98,57 @@ class Command(Model):
     departs: str | None = Field(default=None, pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
 
 
-def today():
-    return datetime.now(IST).date().isoformat()
+def now_ist():
+    return datetime.now(IST)
+
+
+def service_day():
+    now = now_ist()
+    return (now.date() + timedelta(days=int(now.hour >= 22))).isoformat()
+
+
+def tomorrow():
+    return (now_ist().date() + timedelta(days=1)).isoformat()
+
+
+def advance(d):
+    day = service_day()
+    if d["date"] >= day:
+        return
+    d.update(date=day, gps={}, trips=["Ready"] * 10, delays=[0] * 10,
+             departs=[""] * 10, done=[[] for _ in range(10)],
+             planned=[[] for _ in range(10)], published=False, plan=None,
+             replanned=None, version=d["version"] + 1,
+             status=["Scheduled" if n else "Not in service" for n in d["seats"]])
+    for p in d["pupils"].values():
+        p.update(present=True, status="Waiting", events=[])
+        for field in ("near", "cancelled", "footprint"):
+            p.pop(field, None)
+        if p.pop("absence_date", None) == day:
+            p.update(status="Absent", cancelled=True)
+            log(p, f"Parent reported absence for {day}")
+    replan(d, "10 PM schedule · " + day)
+    at = int(time() * 1000)
+    for bus in range(10):
+        stops = route_stops(d, bus)
+        details = (f"first pickup {stops[0]['time']} · {len(stops)} stops"
+                   if stops else "No pickups")
+        if not d["published"]:
+            details = "Awaiting admin review"
+        d["notices"][bus] = dict(at=at, text=f"{day} · Bus {bus+1:02} · {details}")
+    for p in d["pupils"].values():
+        if routed(p):
+            stop = assignment(d, p)
+            details = (f"Bus {stop['bus']+1:02} · {stop['time']} · {stop['name']}"
+                       if d["published"] else "Awaiting admin review")
+            log(p, f"New schedule from school · {day} · {details}")
+
+
+def nightly_tick():
+    with lock:
+        prune()
+        for d in sessions.values():
+            advance(d)
 
 
 def require(test, message="Invalid dispatch operation", code=409):
@@ -108,13 +158,16 @@ def require(test, message="Invalid dispatch operation", code=409):
 
 def prune():
     for token, state in list(sessions.items()):
-        if state["date"] != today():
+        if time() - state["seen"] > 36 * 3600:
             del sessions[token]
 
 
 def resolve(key):
     prune()
     for owner, d in sessions.items():
+        if owner == key or key in d["links"]:
+            d["seen"] = time()
+            advance(d)
         if owner == key:
             return d, "admin", 0
         if key in d["links"]:
@@ -164,7 +217,7 @@ def log(p, message):
 
 
 # Daily plans keep each pickup within this many minutes of its usual time.
-WINDOW = 15
+WINDOW = 10
 # School starts at 08:00 (minute of the day); every bus must arrive by then.
 SCHOOL = 480
 PER_BUS = 15000
@@ -282,42 +335,32 @@ def replan(d, reason):
     for p in d["pupils"].values():
         if routed(p) and p["stop"] in roads["ids"][1:]:
             demand[roads["ids"].index(p["stop"]) - 1] += 1
+    if sum(demand) != sum(routed(p) for p in d["pupils"].values()):
+        d["audit"].insert(0, dict(text="Unmapped pickup needs admin review", at=int(time()*1000)))
+        return
     if not any(demand):
+        apply_plan(d, [[(0, 0), (0, 0)] for _ in range(10)], {})
         return
     times = []
     for k in roads["ids"][1:]:
         h, m = map(int, d["usual"].get(k, "07:20").split(":"))
         times.append(60 * h + m)
-    plan = None
-    # Keep pickups near their usual time; widen only if no plan fits.
-    for window in (WINDOW, 25):
-        try:
-            plan = solve(
-                Scenario(
-                    demand=demand,
-                    seats=d["seats"],
-                    times=times,
-                    traffic=1,
-                    limit=60,
-                    vehicle_cost=PER_BUS,
-                    window=window,
-                    school=SCHOOL,
-                    mileage=d["mileage"],
-                )
-            )
-            break
-        except HTTPException as e:
-            error = e.detail
-            if e.status_code != 422:
-                break
-    if plan is None:
+    window = WINDOW
+    try:
+        plan = solve(Scenario(
+            demand=demand, seats=d["seats"], times=times, traffic=1, limit=60,
+            vehicle_cost=PER_BUS, window=window, school=SCHOOL, mileage=d["mileage"],
+        ))
+        changes = verified_stops(d, plan)
+    except HTTPException as e:
+        error = e.detail
         d["failed"] = d["version"]
         d["audit"].insert(
             0,
             dict(text=f"Automatic re-plan failed: {error}", at=int(time() * 1000)),
         )
         return
-    apply_plan(d, plan, verified_stops(d, plan))
+    apply_plan(d, plan, changes)
     d["version"] += 1
     buses = sum(len(r) > 2 for r in plan)
     d["replanned"] = dict(
@@ -445,6 +488,7 @@ def metrics(d, bus):
 def view(d, role, i):
     d["gps"] = {k: v for k, v in d["gps"].items() if time() * 1000 - v["at"] < 60000}
     base = dict(
+        nextDate=tomorrow(), cutoffClosed=now_ist().hour >= 22,
         date=d["date"], role=role, id=i, version=d["version"], published=d["published"]
     )
     if role == "admin":
@@ -523,7 +567,7 @@ def start(body: Roster):
             p["drop"] = p["stop"]
         key = token_urlsafe(32)
         sessions[key] = dict(
-            date=today(),
+            date=service_day(), seen=time(),
             pupils=pupils,
             stops=stops,
             seats=body.seats,
@@ -663,39 +707,20 @@ def act(cmd: Command, x_dispatch: str = Header()):
                 ),
             )
         if a == "cancel":
+            now = now_ist()
+            require(now.hour < 22 and cmd.pickup_date == (now.date() + timedelta(days=1)).isoformat(),
+                    "Changes close at 10 PM IST the night before pickup.")
+            require(cmd.status in ("Absent", "Waiting"))
             p = people[i]
-            require(p["present"], "Not on today's bus roster.")
-            bus = assignment(d, p)["bus"]
             if cmd.status == "Absent":
-                require(
-                    p["status"] == "Waiting" and d["trips"][bus] != "Completed",
-                    "The ride can only be cancelled before the student boards.",
-                )
-                p["status"] = "Absent"
-                p["cancelled"] = True
-                text = "Parent reported absence for today"
+                p["absence_date"] = cmd.pickup_date
+                text = f"Parent reported absence for {cmd.pickup_date}"
             else:
-                require(
-                    p["status"] == "Absent" and "cancelled" in p,
-                    "Only a ride cancelled by a parent can be restored.",
-                )
-                require(d["trips"][bus] == "Ready", "The trip has already started.")
-                del p["cancelled"]
-                p["status"] = "Waiting"
-                text = "Parent withdrew today’s absence report"
+                require(p.get("absence_date") == cmd.pickup_date)
+                p.pop("absence_date")
+                text = f"Parent withdrew absence for {cmd.pickup_date}"
             log(p, text)
-            d["audit"].insert(0, dict(child=p["id"], text=text, at=int(time() * 1000)))
-            d["version"] += 1
-            if all(t == "Ready" for t in d["trips"]):
-                was = d["published"]
-                d["published"] = False
-                replan(
-                    d, f"{p['name']} {'absent' if cmd.status == 'Absent' else 'back'}"
-                )
-                # An absence never invalidates the old plan: keep it if the
-                # re-plan could not run.
-                if not d["published"] and was and cmd.status == "Absent":
-                    d["published"] = True
+            d["audit"].insert(0, dict(child=i, text=text, at=int(time()*1000)))
         if a == "busstatus":
             require(0 <= cmd.id < 10 and d["seats"][cmd.id] > 0, "Bus not in service.")
             require(d["trips"][cmd.id] != "Completed", "Trip already completed.")

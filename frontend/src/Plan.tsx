@@ -491,8 +491,8 @@ export function Planner({
                       ? reported.length +
                         " of " +
                         pupils.length +
-                        " students absent today. Routes re-plan on their own; no attendance to mark."
-                      : "No absences reported today. Every student rides."
+                        " students absent for this schedule. Next-day routes publish at 10 PM IST."
+                      : "No parent absences for this schedule."
                     : "Open the Admin portal once to start today’s session. Parents then report absences from their portal."}
                 </p>
               </div>
@@ -517,7 +517,7 @@ export function Planner({
                   )
                   .map((p) => {
                     const when = p.events.find((e) =>
-                      e.text.includes("cancelled"),
+                      e.text.includes("reported absence"),
                     );
                     return (
                       <div key={p.id} className="off">

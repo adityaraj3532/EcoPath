@@ -326,7 +326,7 @@ function Driver({ s, act, token }: { s: State; act: Act; token: string }) {
           />
           <Stat
             icon={MapPin}
-            label="Today’s stops"
+            label="Scheduled stops"
             value={String(s.route.length).padStart(2, "0")}
             note={s.published ? "Published route" : "Provisional route"}
           />
@@ -574,6 +574,7 @@ function Driver({ s, act, token }: { s: State; act: Act; token: string }) {
   );
 }
 function progress(s: State) {
+  if (!s.published) return "Awaiting admin review";
   const mine = s.route.findIndex((o) => o.id === s.stop.id);
   if (s.bus.trip === "Completed") return "Trip completed";
   if (s.bus.trip !== "Active")
@@ -624,15 +625,17 @@ function rideStatus(c: Child) {
 }
 function Transport({ s, act }: { s: State; act: Act }) {
   const c = s.child;
-  const cancelled = c.status === "Absent" && c.cancelled !== undefined;
+  const absent = s.cutoffClosed ? !!c.cancelled : c.absence_date === s.nextDate;
   const parent = s.role === "parent";
-  const open = c.present && (c.status === "Waiting" || cancelled);
+
   return (
     <section className="panel p-5 grid gap-4" id="p-child">
       <div>
         <strong>{parent ? "Your child’s transport" : "Your transport"}</strong>
         <p>
-          {s.published ? "Today’s published route" : "Provisional assignment"}
+          {s.published
+            ? "Published route · " + s.date
+            : "Provisional assignment"}
         </p>
       </div>
       <div className="childrow">
@@ -647,27 +650,36 @@ function Transport({ s, act }: { s: State; act: Act }) {
         </div>
         <Chip text={rideStatus(c)} />
       </div>
-      {parent && open && s.bus.trip !== "Completed" && (
+      {parent && (
         <div className="grid gap-2">
-          <b>Today’s pickup</b>
+          <b>Tomorrow’s pickup · {s.nextDate}</b>
+          {offline && (
+            <small>
+              Local demo only. Keep this tab open through the cutoff.
+            </small>
+          )}
           <p role="status">
-            {cancelled
-              ? "Absence reported for today. Your child’s usual rides are unchanged."
-              : "Your child is on today’s pickup list. Only let us know if they’ll be absent."}
+            {absent
+              ? "Absence recorded. No pickup for this date."
+              : "Ride included by default. No confirmation needed."}
           </p>
-          {cancelled && s.bus.trip !== "Ready" ? (
-            <p>The bus has left. Contact the college if your plans change.</p>
-          ) : (
+          <p>
+            {s.cutoffClosed
+              ? "Changes closed at 10 PM IST. Contact the college for late changes."
+              : "Report an absence before 10 PM IST. Bus numbers and times update automatically after the cutoff."}
+          </p>
+          {!s.cutoffClosed && (
             <div className="confirm">
               <button
                 onClick={() =>
                   act({
                     action: "cancel",
-                    status: cancelled ? "Waiting" : "Absent",
+                    pickup_date: s.nextDate,
+                    status: absent ? "Waiting" : "Absent",
                   })
                 }
               >
-                {cancelled ? "Undo absence" : "Mark absent today"}
+                {absent ? "Undo absence" : "Mark absent tomorrow"}
               </button>
             </div>
           )}
@@ -839,7 +851,7 @@ export function Family({
         </div>
         <span className="today">
           <Clock size={14} />
-          Today’s transport overview · {today}
+          Pickup schedule · {s?.date ?? today}
         </span>
       </div>
       {error && <p role="alert">{error}</p>}
@@ -859,12 +871,18 @@ export function Family({
                   <Stat
                     icon={BusFront}
                     label="Assigned bus"
-                    value={riding ? s.bus.number : "No ride"}
+                    value={
+                      !riding
+                        ? "No ride"
+                        : s.published
+                          ? s.bus.number
+                          : "Pending"
+                    }
                     note={
                       riding
                         ? s.bus.driver +
                           (s.bus.phone ? " · " + s.bus.phone : "")
-                        : "Not marked present today"
+                        : "Absent for this pickup"
                     }
                     trend={
                       riding
@@ -877,10 +895,10 @@ export function Family({
                   <Stat
                     icon={Clock}
                     label="Pickup time"
-                    value={riding ? s.stop.time : "—"}
+                    value={riding && s.published ? s.stop.time : "—"}
                     note={
                       !riding
-                        ? "No pickup today"
+                        ? "No pickup scheduled"
                         : s.metrics.delay
                           ? "Running " + s.metrics.delay + " min late"
                           : "Published schedule"
@@ -895,9 +913,9 @@ export function Family({
                 </div>
                 {riding && <BusCard bus={s.bus} />}
                 <section className="panel p-5 grid gap-1">
-                  <strong>Today</strong>
+                  <strong>Pickup · {s.date}</strong>
                   <b className="text-emerald-700">
-                    {riding ? progress(s) : "No ride today"}
+                    {riding ? progress(s) : "No ride scheduled"}
                   </b>
                 </section>
               </Page>
@@ -925,10 +943,10 @@ export function Family({
               {!riding && (
                 <>
                   <Page id="p-times">
-                    <p className="panel p-5">No ride today.</p>
+                    <p className="panel p-5">No ride scheduled.</p>
                   </Page>
                   <Page id="p-map">
-                    <p className="panel p-5">No ride today.</p>
+                    <p className="panel p-5">No ride scheduled.</p>
                   </Page>
                 </>
               )}
@@ -938,7 +956,7 @@ export function Family({
                     <section className="panel p-5 grid gap-3" id="p-times">
                       <strong>{s.bus.number} stop timings</strong>
                       <b className="text-emerald-700">
-                        {riding ? progress(s) : "No ride today"}
+                        {riding ? progress(s) : "No ride scheduled"}
                       </b>
                       <StopTable
                         route={s.route}
@@ -961,7 +979,7 @@ export function Family({
               )}
               <Page id="p-log">
                 <section className="panel p-5" id="p-log">
-                  <strong>Today’s activity</strong>
+                  <strong>Activity</strong>
                   {!s.child.events.length && <p>Waiting for attendance.</p>}
                   {s.child.events.map((e, i) => (
                     <div className="row border-b border-gray-100" key={i}>
@@ -1176,7 +1194,8 @@ function Notice({ note }: { note?: { at: number; text: string } | null }) {
       <b>{head}</b>
       {rest.length > 0 && <span>{rest.join(" · ")}</span>}
       <time>
-        {new Date(note.at).toLocaleTimeString([], {
+        {new Date(note.at).toLocaleTimeString("en-IN", {
+          timeZone: "Asia/Kolkata",
           hour: "2-digit",
           minute: "2-digit",
         })}
@@ -1454,6 +1473,25 @@ export function Portals({ data, save, manage, scope, studentsOnly }: Props) {
         {error && <p role="alert">{error}</p>}
         {msg && <p role="status">{msg}</p>}
         <div className="grid lg:grid-cols-2 gap-4">
+          {!s.cutoffClosed && (
+            <section className="panel p-5 lg:col-span-2">
+              <strong>
+                Tomorrow’s absences · {s.nextDate} ·{" "}
+                {s.pupils.filter((p) => p.absence_date === s.nextDate).length}
+              </strong>
+              <p>
+                Routes publish at 10 PM IST. Pickups stay within 10 minutes of
+                usual. Planned arrival by 7:55 AM.
+              </p>
+              {s.pupils
+                .filter((p) => p.absence_date === s.nextDate)
+                .map((p) => (
+                  <p key={p.id}>
+                    {p.name} · {reg(p.id)} · {stopName(p.stop)}
+                  </p>
+                ))}
+            </section>
+          )}
           <section className="panel p-5 min-w-0">
             <strong>Absent students · {absences.length}</strong>
             <p>{s.date}</p>
@@ -1550,13 +1588,12 @@ export function Portals({ data, save, manage, scope, studentsOnly }: Props) {
         </button>
       </div>
       <p>
-        Changes to permanent records apply next session. When a parent reports
-        an absence before trips start, the routes re-plan automatically for the
-        fewest buses and each pickup stays within {WINDOW} minutes of its usual
-        time.{" "}
+        Parent updates close at 10 PM IST for the next pickup. Routes publish
+        automatically with pickups within {WINDOW} minutes of usual and arrival
+        by 7:55 AM.{" "}
         {offline
-          ? "Keep this tab open."
-          : "Invitations expire at midnight India time or when this server restarts."}
+          ? "Keep this demo tab open."
+          : "Keep the server running overnight."}
       </p>
       {(error || msg) && <b role="status">{error || msg}</b>}
       {valid && (
@@ -1678,8 +1715,8 @@ export function Portals({ data, save, manage, scope, studentsOnly }: Props) {
         <section className="panel p-5 grid gap-3">
           <strong>Absences reported by parents</strong>
           <p>
-            Nobody marks attendance here. A parent cancels the ride in their
-            portal and today’s routes re-plan on their own.
+            Pickup date · {s.date}. Upcoming reports appear under Students until
+            the 10 PM cutoff.
           </p>
           <input
             placeholder="Find student or class"
@@ -1687,7 +1724,7 @@ export function Portals({ data, save, manage, scope, studentsOnly }: Props) {
             onChange={(e) => Q(e.target.value)}
           />
           <div className="overflow-auto max-h-[475px]">
-            {!absences.length && <p>No absences reported today.</p>}
+            {!absences.length && <p>No absences for this schedule.</p>}
             {absences
               .filter((p) => filtered.includes(p))
               .map((p) => {
