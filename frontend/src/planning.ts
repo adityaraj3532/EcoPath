@@ -1,0 +1,160 @@
+import roads from "../../data/roads.json";
+import replay from "../../data/replay.json";
+import type { Records } from "./records";
+export { roads, replay };
+export type Scenario = typeof replay.scenario;
+export type Route = number[][];
+export type Plan = Route[];
+export const legs: Record<string, number[][]> = replay.legs;
+export const minute = (v: string) => +v.slice(0, 2) * 60 + +v.slice(3);
+export function clock(seconds: number) {
+  const n = Math.floor(seconds / 60) + 405;
+  return [Math.floor(n / 60), n % 60]
+    .map((x) => String(x).padStart(2, "0"))
+    .join(":");
+}
+export function inputs(
+  data: Records,
+  excluded: number[] = [],
+  traffic = 1,
+  limit = 60,
+  offline = -1,
+  extra = 0,
+) {
+  const stops = roads.ids
+    .slice(1)
+    .map((id) => data.stops.find((s) => s.id === id)!);
+  const demand = stops.map(
+    (s) =>
+      data.pupils.filter(
+        (p) => !p.archived && !excluded.includes(p.id) && p.stop === s.id,
+      ).length,
+  );
+  for (let k = 0; k < extra; k++) demand[k % demand.length]++;
+  return {
+    demand,
+    times: stops.map((s) => minute(s.time)),
+    seats: data.buses.map((b, i) => (b.active && i !== offline ? b.seats : 0)),
+    traffic,
+    limit,
+  };
+}
+export function orders(data: Records, s: Scenario) {
+  return data.buses.map((_, bus) =>
+    data.stops
+      .filter((o) => o.bus === bus)
+      .sort((a, b) => minute(a.time) - minute(b.time))
+      .map((o) => roads.ids.indexOf(o.id))
+      .filter((i) => i > 0 && s.demand[i - 1]),
+  );
+}
+export function load(path: number[], s: Scenario) {
+  return path.reduce((sum, n) => sum + (s.demand[n - 1] || 0), 0);
+}
+function travel(a: number, b: number, s: Scenario) {
+  return Math.ceil(roads.t[a][b] * s.traffic) + (a ? 120 : 0);
+}
+export function schedule(path: number[], s: Scenario) {
+  let t = 5400;
+  const result = [[0, t]];
+  let next = 0;
+  for (const n of [...path].reverse()) {
+    t = Math.min(
+      (Math.min(s.times[n - 1] + 25, 485) - 405) * 60,
+      t - travel(n, next, s),
+    );
+    result.unshift([n, t]);
+    next = n;
+  }
+  return [[0, t - travel(0, next, s)], ...result];
+}
+export function distance(route: Route) {
+  return (
+    route
+      .slice(1)
+      .reduce((total, [n], j) => total + roads.d[route[j][0]][n], 0) / 1000
+  );
+}
+export function check(plan: Plan, s: Scenario) {
+  const seen = new Set<number>();
+  for (const [i, route] of plan.entries()) {
+    const end = route.at(-1)!,
+      start = route[0];
+    if (
+      load(
+        route.map((p) => p[0]),
+        s,
+      ) > s.seats[i]
+    )
+      return "Bus 0" + (i + 1) + " exceeds available seats.";
+    if (start[1] < 0 || end[1] > 5400 || end[1] - start[1] > s.limit * 60)
+      return "Bus 0" + (i + 1) + " exceeds its time limit.";
+    for (let j = 1; j < route.length; j++) {
+      const [n, t] = route[j],
+        [prev, depart] = route[j - 1];
+      if (t - depart < travel(prev, n, s)) return "Travel time conflict.";
+      if (!n) continue;
+      if (t > 4800 || Math.abs(t - (s.times[n - 1] - 405) * 60) > 1500)
+        return "Pickup window missed on Bus 0" + (i + 1) + ".";
+      if (seen.has(n) || !s.demand[n - 1]) return "Unexpected pickup.";
+      seen.add(n);
+    }
+  }
+  return seen.size === s.demand.filter(Boolean).length
+    ? ""
+    : "Unassigned pickups.";
+}
+export function summary(plan: Plan, data: Records) {
+  const km = plan.reduce((a, r) => a + distance(r), 0);
+  const fuel = plan.reduce(
+    (a, r, i) => a + distance(r) / data.buses[i].mileage,
+    0,
+  );
+  return { km, fuel, co2: fuel * 2.68 };
+}
+// Local insertion search for offline changes. Keep each pickup group together.
+export function local(s: Scenario, base: Plan) {
+  const candidates = [base, replay.plan].filter((p) => !check(p, s));
+  for (let round = 0; round < 12; round++) {
+    const paths: number[][] = s.seats.map(() => []);
+    const nodes = s.demand.map((_, j) => j + 1).filter((j) => s.demand[j - 1]);
+    nodes.sort(
+      (a, b) =>
+        s.demand[b - 1] - s.demand[a - 1] ||
+        ((a * 17 + round * 7) % 41) - ((b * 17 + round * 7) % 41),
+    );
+    for (const n of nodes) {
+      let best = Infinity;
+      let move: undefined | { bus: number; path: number[] };
+      for (const [bus, path] of paths.entries()) {
+        if (load([...path, n], s) > s.seats[bus]) continue;
+        const old = distance(schedule(path, s));
+        for (let j = 0; j <= path.length; j++) {
+          const copy = path.slice();
+          copy.splice(j, 0, n);
+          const route = schedule(copy, s);
+          if (
+            route[0][1] < 5400 - s.limit * 60 ||
+            route.slice(1, -1).some(([k, t]) => t < (s.times[k - 1] - 430) * 60)
+          )
+            continue;
+          const delta = distance(route) - old;
+          if (delta < best) {
+            best = delta;
+            move = { bus, path: copy };
+          }
+        }
+      }
+      if (!move) break;
+      paths[move.bus] = move.path;
+    }
+    const plan = paths.map((p) => schedule(p, s));
+    if (!check(plan, s)) candidates.push(plan);
+  }
+  const cost = (p: Plan) => p.reduce((a, r) => a + distance(r), 0);
+  if (!candidates.length)
+    throw Error(
+      "No feasible offline plan found. Try restoring a bus or easing traffic.",
+    );
+  return candidates.sort((a, b) => cost(a) - cost(b))[0];
+}

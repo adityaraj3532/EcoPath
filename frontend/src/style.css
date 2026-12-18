@@ -593,3 +593,65 @@ button:hover .lucide-arrow-up-right {
     padding-left: 18px;
   }
 }
+.dash fieldset select,
+.dash fieldset input[type="range"] {
+  display: block;
+  margin-top: 10px;
+  max-width: none;
+  width: 100%;
+}
+.dash fieldset {
+  min-width: 0;
+}
+.dash .action:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+.pin {
+  display: grid;
+  place-items: center;
+  color: white;
+  width: 25px;
+  height: 25px;
+  border-radius: 50%;
+  border: 2px solid white;
+  box-shadow: 0 2px 8px #13392e60;
+}
+.dash nav button {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+@media (min-width: 1024px) {
+  .dash nav:before {
+    height: clamp(0px, 100vh - 710px, 185px);
+  }
+}
+.dash a:hover {
+  text-decoration: underline;
+}
+.result {
+  animation: rise 0.45s;
+  background: linear-gradient(130deg, #ecfff4, white);
+}
+.result .grid > div {
+  padding: 12px;
+  background: white;
+  border: 1px solid #dbece2;
+  border-radius: 14px;
+}
+.result .grid > div p {
+  color: #067557;
+}
+.dash fieldset label {
+  align-self: center;
+}
+.dash fieldset select,
+.dash fieldset option {
+  background: white;
+}
+.dash nav {
+  scrollbar-width: thin;
+}
+.dash details[open] p {
+  animation: rise 0.28s;
+}

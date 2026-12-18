@@ -1,3 +1,9 @@
+import { roads as matrix } from "./planning";
+const inputsIds = matrix.ids;
+import { Planner } from "./Plan";
+import { Pool, Rides, groups } from "./Sharing";
+import { inputs, orders, schedule, distance } from "./planning";
+import { CarFront, Ticket, Waypoints } from "lucide-react";
 import { Count, Journey } from "./Journey";
 import { useState } from "react";
 import {
@@ -26,7 +32,7 @@ import {
   CartesianGrid,
 } from "recharts";
 import { Network } from "./Network";
-import { useRecords, derive } from "./records";
+import { useRecords, derive, type Admin } from "./records";
 import { Manage } from "./Manage";
 const tabs = [
   "Overview",
@@ -35,6 +41,9 @@ const tabs = [
   "Routes",
   "Analytics",
   "Simulator",
+  "Optimize",
+  "Carpool",
+  "Public rides",
 ];
 const icons = [
   LayoutDashboard,
@@ -43,8 +52,17 @@ const icons = [
   Route,
   ChartColumn,
   SlidersHorizontal,
+  Waypoints,
+  CarFront,
+  Ticket,
 ];
-export function Dashboard({ exit }: { exit: () => void }) {
+export function Dashboard({
+  exit,
+  admin,
+}: {
+  exit: () => void;
+  admin?: Admin;
+}) {
   const [paused, setPaused] = useState(
     matchMedia("(prefers-reduced-motion: reduce)").matches,
   );
@@ -54,10 +72,56 @@ export function Dashboard({ exit }: { exit: () => void }) {
     [metric, change] = useState("Distance (km)"),
     [price, cost] = useState(90),
     [days, period] = useState(1);
-  const { data, save, warning } = useRecords();
-  const { buses: fleet, pupils: students } = derive(data);
+  const { data, save: write, warning } = useRecords(admin);
+  const [dirty, dirtySet] = useState(false),
+    [saving, savingSet] = useState(false),
+    [notice, note] = useState("");
+  function save(next: typeof data) {
+    if (saving) return "Save in progress.";
+    const issue = write(next);
+    if (!issue) {
+      dirtySet(true);
+      note("");
+    }
+    return issue;
+  }
+  async function sync() {
+    if (!admin) return;
+    savingSet(true);
+    try {
+      await admin.persist(data);
+      dirtySet(false);
+      note("School records saved.");
+    } catch (e) {
+      note(String(e));
+    } finally {
+      savingSet(false);
+    }
+  }
+  const { buses, pupils: students } = derive(data);
+  const base = inputs(data),
+    paths = orders(data, base);
+  const fleet = buses.map((b, i) => ({
+    ...b,
+    km: distance(schedule(paths[i], base)),
+  }));
+  const matches = groups(data);
+  const [approved, update] = useState<string[]>(() => {
+    try {
+      if (admin) return [];
+      return JSON.parse(localStorage.getItem("approved") || "[]");
+    } catch {
+      return [];
+    }
+  });
+  const excluded = matches
+    .filter((m) => approved.includes(m.key))
+    .flatMap((m) => [m.a.id, m.b.id]);
   const active = fleet.filter((b) => b.active),
     capacity = active.reduce((n, b) => n + b.seats, 0);
+  const unmapped = students.some(
+    (p) => !data.stops.some((s) => s.id === p.stop && inputsIds.includes(s.id)),
+  );
   const fuel = active.reduce((s, b) => s + b.km / b.mileage, 0);
   const cards = [
     {
@@ -78,7 +142,7 @@ export function Dashboard({ exit }: { exit: () => void }) {
     },
     {
       name: "Trip distance",
-      value: active.reduce((n, b) => n + b.km, 0) + " km",
+      value: active.reduce((n, b) => n + b.km, 0).toFixed(1) + " km",
       sub: "Morning pickup",
       icon: Route,
       to: 3,
@@ -135,15 +199,21 @@ export function Dashboard({ exit }: { exit: () => void }) {
             </button>
           );
         })}
-        <button className="mt-auto whitespace-nowrap" onClick={exit}>
+        <button
+          className="mt-auto whitespace-nowrap"
+          onClick={() => {
+            if (!admin || !dirty || confirm("Discard unsaved school changes?"))
+              exit();
+          }}
+        >
           <LogOut size={18} />
-          Exit demo
+          {admin ? "Sign out" : "Exit demo"}
         </button>
       </nav>
       <main className="flex-1 min-w-0 p-4 md:px-8 md:py-6 max-w-[1600px] mx-auto">
         <header className="flex items-center gap-2 font-bold mb-7">
           <School size={20} />
-          Greenfield School{" "}
+          {admin?.name ?? "Greenfield School"}
           <span className="ml-auto bg-amber-100 text-amber-900 rounded-full px-3 py-1 text-xs">
             Synthetic demo
           </span>
@@ -159,6 +229,23 @@ export function Dashboard({ exit }: { exit: () => void }) {
             GA
           </span>
         </header>
+        {admin && (
+          <div className="row panel mb-4 flex-wrap">
+            <span>
+              {notice ||
+                (dirty
+                  ? "Unsaved changes"
+                  : "School workspace · Synthetic competition data")}
+            </span>
+            <button
+              className="action"
+              disabled={saving || !dirty}
+              onClick={sync}
+            >
+              {saving ? "Saving…" : "Save to Supabase"}
+            </button>
+          </div>
+        )}
         <article key={page} className="grid gap-5">
           <div className={page ? "pageTitle" : "banner"}>
             {!page && <Journey />}
@@ -169,12 +256,42 @@ export function Dashboard({ exit }: { exit: () => void }) {
               </span>
               <h2>{page ? tabs[page] : "Transport overview"}</h2>
               {!page && (
-                <button onClick={() => go(3)}>
-                  Explore routes <ArrowUpRight size={17} />
+                <button onClick={() => go(6)}>
+                  Optimize routes <ArrowUpRight size={17} />
                 </button>
               )}
             </div>
           </div>
+          {(page === 5 || page === 6 || page === 3) && (
+            <Planner
+              page={page}
+              save={save}
+              focusBus={page === 3 ? selected : -1}
+              data={data}
+              excluded={excluded}
+              price={price}
+              paused={paused}
+            />
+          )}
+          {page === 7 && (
+            <Pool
+              matches={matches}
+              approved={approved}
+              update={(v) => {
+                update(v);
+                try {
+                  if (!admin)
+                    localStorage.setItem("approved", JSON.stringify(v));
+                } catch {}
+              }}
+            />
+          )}
+          {page === 8 && <Rides />}
+          {unmapped && (
+            <p role="alert">
+              Distance and emission estimates cover mapped stops only.
+            </p>
+          )}
           {warning && <p role="alert">{warning}</p>}
           {!page && (
             <div className="metrics grid grid-cols-2 md:grid-cols-4 gap-4">
@@ -206,7 +323,7 @@ export function Dashboard({ exit }: { exit: () => void }) {
               ))}
             </div>
           )}
-          {[0, 2, 3].includes(page) && (
+          {[0, 2].includes(page) && (
             <div
               className={
                 "grid gap-5 " +
@@ -229,8 +346,8 @@ export function Dashboard({ exit }: { exit: () => void }) {
                   />
                   {selected >= 0 && (
                     <div className="row">
-                      {fleet[selected].area} · {fleet[selected].km} km ·{" "}
-                      {fleet[selected].riders} students
+                      {fleet[selected].area} · {fleet[selected].km.toFixed(1)}{" "}
+                      km · {fleet[selected].riders} students
                       <button onClick={() => pick(-1)}>Clear</button>
                     </div>
                   )}

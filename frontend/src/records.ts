@@ -98,14 +98,19 @@ export function validate(data: Records) {
     return "Enter a name, class and valid stop.";
   return "";
 }
-export function useRecords() {
-  const [data, set] = useState(load),
+export type Admin = {
+  name: string;
+  records: Records;
+  persist: (r: Records) => Promise<void>;
+};
+export function useRecords(admin?: Admin) {
+  const [data, set] = useState(() => admin?.records ?? load()),
     [warning, warn] = useState("");
   function save(next: Records) {
     const error = validate(next);
     if (error) return error;
     try {
-      localStorage.setItem(key, JSON.stringify(next));
+      if (!admin) localStorage.setItem(key, JSON.stringify(next));
       warn("");
     } catch {
       warn("Storage unavailable. Changes last only until refresh.");

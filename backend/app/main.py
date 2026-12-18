@@ -18,8 +18,14 @@ def config():
 
 @app.get("/api/v1/demo")
 def demo():
-    return {"school": "Greenfield School", "city": "Noida", "synthetic": True,
-            "students": 200, "buses": 8, "seats": 256}
+    return {
+        "school": "Greenfield School",
+        "city": "Noida",
+        "synthetic": True,
+        "students": 200,
+        "buses": 8,
+        "seats": 256,
+    }
 
 
 @app.get("/api/v1/auth/me")
@@ -33,8 +39,13 @@ async def profile(credentials: HTTPAuthorizationCredentials = Depends(HTTPBearer
             if user.status_code in (401, 403):
                 raise HTTPException(401, "Invalid session")
             user.raise_for_status()
-            rows = await client.get(f"{url}/rest/v1/profiles", params={
-                "id": f"eq.{user.json()['id']}", "select": "role,schools(name,city)"})
+            rows = await client.get(
+                f"{url}/rest/v1/profiles",
+                params={
+                    "id": f"eq.{user.json()['id']}",
+                    "select": "role,schools(name,city)",
+                },
+            )
             rows.raise_for_status()
             profiles = rows.json()
     except httpx.HTTPError:
@@ -43,3 +54,11 @@ async def profile(credentials: HTTPAuthorizationCredentials = Depends(HTTPBearer
         raise HTTPException(403, "School admin access required")
     school = profiles[0]["schools"]
     return {"school": school["name"], "city": school["city"], "synthetic": False}
+
+
+from .planner import solve
+
+app.post("/api/v1/optimize")(solve)
+from .rides import router
+
+app.include_router(router)

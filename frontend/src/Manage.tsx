@@ -179,9 +179,7 @@ export function Manage({ data, save, page, selected, pick }: Props) {
         )}
       </div>
       <div className="row bg-emerald-50/60">
-        <p>
-          {rows.length} records · Synthetic data only · Saved in this browser
-        </p>
+        <p>{rows.length} records · Synthetic data only · Demo workspace</p>
         <button
           className="flex gap-1 items-center"
           onClick={() => {
