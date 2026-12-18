@@ -445,11 +445,11 @@ export function Planner({
         </fieldset>
       )}
       <p>
-        {page === 5
-          ? "Simulated scenario"
-          : page === 6
-            ? "Review before applying"
-            : "Original sequence"}{" "}
+        {page === 3
+          ? "Original sequence"
+          : extra || offline !== -1
+            ? "What-if scenario · not applied"
+            : "Review before applying"}{" "}
         · School round trip by 08:15 · 2 min per stop · Pickup flexibility ±25
         min · Traffic {traffic}× · Estimated bus emissions only
       </p>
@@ -469,7 +469,7 @@ export function Planner({
                 distance
               </b>
             )}
-            {page === 6 && !extra && offline === -1 && !before && (
+            {page === 5 && !extra && offline === -1 && !before && (
               <button className="action" onClick={applyPlan}>
                 Apply schedule
               </button>

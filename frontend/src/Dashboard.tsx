@@ -37,7 +37,6 @@ import {
   ArrowUpRight,
   CloudSun,
   Download,
-  SlidersHorizontal,
 } from "lucide-react";
 import {
   BarChart,
@@ -58,7 +57,6 @@ const tabs = [
   "Fleet",
   "Routes",
   "Analytics",
-  "Simulator",
   "Optimize",
   "Admin portal",
 ];
@@ -68,7 +66,6 @@ const icons = [
   BusFront,
   Route,
   ChartColumn,
-  SlidersHorizontal,
   Waypoints,
   ClipboardCheck,
 ];
@@ -78,7 +75,6 @@ const blurbs = [
   "Routes, seats, availability and maintenance for every bus.",
   "Road routes and planned arrival times for each bus.",
   "Fuel, cost and emissions across the fleet.",
-  "Test traffic, a bus out of service or extra riders.",
   "Use fewer buses, fill more seats and cut fuel and CO₂.",
   "Attendance, live bus status, boarding and portal invitations.",
 ];
@@ -119,7 +115,7 @@ function Savings({
             times. Optimize runs the full route solver.
           </p>
         </div>
-        <button className="action" onClick={() => go(6)}>
+        <button className="action" onClick={() => go(5)}>
           Optimize now <ArrowUpRight size={16} />
         </button>
       </div>
@@ -218,7 +214,7 @@ export function Dashboard({
     matchMedia("(prefers-reduced-motion: reduce)").matches,
   );
   const [hover, preview] = useState(-1);
-  const [page, go] = useState(location.hash === "#admin" ? 7 : 0),
+  const [page, go] = useState(location.hash === "#admin" ? 6 : 0),
     [selected, pick] = useState(-1),
     [metric, change] = useState("Distance (km)"),
     [price, cost] = useState(90),
@@ -339,7 +335,7 @@ export function Dashboard({
           return (
             <Fragment key={name}>
               {i === 0 && <div className="navlabel">Workspace</div>}
-              {i === 7 && <div className="navlabel">Portals</div>}
+              {i === 6 && <div className="navlabel">Portals</div>}
               <button
                 className={page === i ? "active" : ""}
                 onClick={() => {
@@ -446,7 +442,7 @@ export function Dashboard({
               <div className="side-actions">
                 {!page && (
                   <>
-                    <button className="lime" onClick={() => go(6)}>
+                    <button className="lime" onClick={() => go(5)}>
                       Optimize routes <ArrowUpRight size={16} />
                     </button>
                     <button onClick={() => go(7)}>
@@ -460,7 +456,7 @@ export function Dashboard({
                 </span>
               </div>
             </div>
-            {(page === 5 || page === 6 || page === 3) && (
+            {(page === 5 || page === 3) && (
               <Planner
                 page={page}
                 save={save}
@@ -470,7 +466,7 @@ export function Dashboard({
                 paused={paused}
               />
             )}
-            {page === 7 && (
+            {page === 6 && (
               <Portals
                 data={data}
                 save={save}

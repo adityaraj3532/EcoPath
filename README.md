@@ -30,7 +30,7 @@ Visit http://127.0.0.1:8000/#demo and http://127.0.0.1:8000/docs. Use an approve
 1. Enter **Explore demo**. Hover over a fleet row to highlight the schematic route. The overview sketch is illustrative. Use **Routes** for actual road geometry and planned arrivals. Try the time slider, markers, zoom, individual buses and schedule details.
 2. Open **Students** to add, archive or restore a pupil. Edit a stop or bus and try reducing seating below the passenger count. Newly added stops without a cached location cannot enter road planning. Use the built-in mapped stops for the demo.
 3. Open **Optimize** and run **Optimize routes**. Toggle Original and Optimized, inspect times and download the optimized schedule CSV. Apply schedule updates the bus and time on each used stop after confirmation. Reset demo in Students restores starter records.
-4. Open **Simulator** to try severe congestion, remove a bus or add 70 riders to demonstrate infeasibility. The simulator cannot apply a schedule. **Analytics** compares diesel use and operating-day fuel spend. Price is shared across tabs.
+4. In **Optimize**, set traffic, take a bus out of service or add extra riders (70 shows infeasibility) to test a what-if scenario. What-if plans cannot be applied. **Analytics** compares diesel use and operating-day fuel spend. Price is shared across tabs.
 
 ## Portal features
 
