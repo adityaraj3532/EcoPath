@@ -24,7 +24,7 @@ import {
 import { validate, reg, initial, type Records } from "./records";
 import { useLive, liveKey, startDemoDispatch } from "./Portals";
 import { WINDOW, dispatch, offline } from "./dispatch";
-import { Download, RefreshCw, Search, UserX } from "lucide-react";
+import { RotateCcw, Download, RefreshCw, Search, UserX } from "lucide-react";
 /** Buses the admin takes out for maintenance, kept on this device. */
 type Tomorrow = { down: number[] };
 const tomorrowKey = "ecoroute.tomorrow.v1";
@@ -81,6 +81,7 @@ export function Planner({
   const usual = { ...inputs(data, traffic), vehicle_cost: perBus };
   const optimize = page === 5;
   const pupils = data.pupils.filter((p) => !p.archived);
+  const [restored, setRestored] = useState<Plan>();
   const [applying, setApplying] = useState(false);
   const live = useLive(scope);
   const reported = live?.pupils?.filter((p) => !p.present || p.status === "Absent") ?? [];
@@ -129,11 +130,11 @@ export function Planner({
     (p) => !p.archived && !roads.ids.includes(p.stop),
   );
   const issue = check(baseline, before0);
-  const valid = result?.key === key ? result : undefined;
+  const valid = !restored && result?.key === key ? result : undefined;
   // Combining is used only when it beat the plain plan on the last solve.
   const merged = merge?.stops && (!valid || valid.combined) ? merge : undefined;
   const s = merged?.s ?? raw;
-  const plan = valid && !before ? valid.plan : baseline;
+  const plan = restored ?? (valid && !before ? valid.plan : baseline);
   const base = summary(baseline, data),
     after = valid && summary(valid.plan, data);
   const people = s.demand.reduce((a, n) => a + n, 0),
@@ -143,6 +144,67 @@ export function Planner({
     : !live && scope !== "demo"
       ? "Start attendance in Admin portal before publishing."
       : valid && check(valid.plan, { ...s, window: 25 } as typeof s);
+  async function resetOptimization() {
+    if (applying || !confirm("Restore original bus routes and republish pickup times to all portals? Travel times may require earlier pickups. Attendance, leave and student details will be kept.")) return;
+    setApplying(true);
+    N("");
+    M("");
+    try {
+      const token = liveKey(scope);
+      const session = token ? await dispatch(token) : await startDemoDispatch(data);
+      if (session.trips.some(t => t !== "Ready")) throw Error("Trips already started.");
+      const stops = scope === "demo" ? initial.stops : session.originalStops;
+      if (!stops) throw Error("This older school session has no original schedule.");
+      const next = structuredClone(data);
+      for (const stop of next.stops) {
+        const saved = stops.find(o => o.id === stop.id);
+        if (saved) Object.assign(stop, {bus: saved.bus, time: saved.time});
+      }
+      const moves: [number, number][] = [];
+      const riding = new Set<number>();
+      for (const pupil of session.pupils) {
+        const record = next.pupils.find(p => p.id === pupil.id && !p.archived);
+        if (!record) throw Error("Refresh the attendance roster before resetting.");
+        if (pupil.beforeMerge !== undefined) {
+          record.stop = pupil.beforeMerge;
+          moves.push([pupil.id, record.stop]);
+        } else if (record.stop !== pupil.stop) {
+          throw Error("Resolve pickup changes before resetting.");
+        }
+        if (pupil.present && pupil.status !== "Absent") riding.add(pupil.id);
+      }
+      const roster = {...next, pupils: next.pupils.filter(p => riding.has(p.id))};
+      const scenario = {...inputs(roster), window: 0};
+      const routes = orders(roster, scenario).map(path => schedule(path, scenario));
+      const problem = check(routes, {...scenario, window: WINDOW} as typeof scenario);
+      if (problem) throw Error(problem);
+      routes.forEach(path => path.slice(1,-1).forEach(([node,time]) => {
+        next.stops.find(o => o.id === roads.ids[node])!.time = clock(time);
+      }));
+      const issue = validate(next);
+      if (issue) throw Error(issue);
+      const updated = await dispatch(liveKey(scope), {
+        action: "adopt", reset: true, plan: routes, moves, version: session.version,
+      });
+      const saveError = save(next);
+      latest.current++;
+      W(false);
+      R(undefined);
+      setRestored(routes);
+      A(true);
+      B(-1);
+      Rd(0);
+      T(1);
+      setTomorrow({down: []});
+      N("Optimization reset · " + updated.date + " · " + used(routes) +
+        " buses published. Check pickup times in the portals." +
+        (saveError ? " Local save failed: " + saveError : ""));
+    } catch (e) {
+      M("Reset failed. " + String(e).replace("Error: ", ""));
+    } finally {
+      setApplying(false);
+    }
+  }
   async function applyPlan() {
     if (applying || !valid || blocked ||
       !confirm(
@@ -216,6 +278,7 @@ export function Planner({
   // Admin edits clear the last confirmation; the automatic re-plan does not.
   const change = (next: typeof tomorrow) => {
     N("");
+    setRestored(undefined);
     setTomorrow(next);
   };
   const latest = useRef(0);
@@ -226,7 +289,6 @@ export function Planner({
   async function run() {
     const ticket = ++latest.current;
     W(true);
-    M("");
     B(-1);
     // Tomorrow's riders on their currently assigned buses.
     const current = orders(data, raw).map((p) => schedule(p, raw));
@@ -387,11 +449,11 @@ export function Planner({
   }
   // Re-plan automatically whenever attendance, maintenance or settings change.
   useEffect(() => {
-    if (!optimize || missing) return;
+    if (!optimize || missing || restored || applying) return;
     const id = setTimeout(run, 400);
     return () => clearTimeout(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, optimize, again, live?.version]);
+  }, [key, optimize, again, live?.version, restored, applying]);
   if (missing)
     return (
       <section className="panel p-6">
@@ -419,12 +481,19 @@ export function Planner({
               <h2 className="font-bold text-xl">Route optimization</h2>
               <p>{live?.date ?? "Active pickup day"} · {people} riders · {absent.length} absent</p>
             </div>
+            <div className="flex flex-wrap gap-3">
             <button className="action" disabled={!valid || !!blocked || applying}
               onClick={applyPlan}>
               {applying ? "Publishing…" : "Apply optimized schedule"}
             </button>
+            <button type="button" className="flex items-center gap-2 rounded-xl border px-4 py-3 font-bold"
+              disabled={applying || live?.trips.some(t => t !== "Ready") || (!live && scope !== "demo")}
+              onClick={resetOptimization}>
+              <RotateCcw size={16} /> Reset optimization
+            </button>
+            </div>
           </div>
-          <p>{blocked || "Publish optimized bus numbers, stops and pickup times to student, parent and driver portals."}</p>
+          <p>{restored ? "Original routes active · 0 buses saved. Select Re-run to compare a new plan." : blocked || "Publish optimized bus numbers, stops and pickup times to student, parent and driver portals."}</p>
           {message && <strong role="alert">{message}</strong>}
           {note && <strong role="status">{note}</strong>}
         </section>
@@ -440,6 +509,7 @@ export function Planner({
         <>
           <fieldset
             onChange={() => {
+              setRestored(undefined);
               M("");
               N("");
             }}
@@ -475,7 +545,7 @@ export function Planner({
                     ? "Plan updated automatically"
                     : "Waiting for changes"}
               </span>
-              <button type="button" onClick={run} disabled={busy}>
+              <button type="button" onClick={() => { N(""); M(""); if (restored) setRestored(undefined); else run(); }} disabled={busy || applying}>
                 <RefreshCw size={15} className={busy ? "spin" : ""} />
                 Re-run
               </button>

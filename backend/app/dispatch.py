@@ -96,6 +96,7 @@ class Command(Model):
         "Boarded", "Arrived at school", "Absent", "Waiting", "Completed", "Awaiting"
     ] = "Boarded"
     # adopt: pupils moved to a combined stop, and buses taken out for maintenance.
+    reset: bool = False
     moves: list[tuple[int, int]] = Field(default_factory=list, max_length=800)
     down: list[int] = Field(default_factory=list, max_length=10)
     bus_status: Literal["Scheduled", "On route", "Scheduled later"] = "Scheduled"
@@ -298,6 +299,11 @@ def adopt(d, cmd):
         for k, s in stops.items():
             people[k]["stop"], people[k]["drop"] = s
         raise
+    for k, (previous, _) in stops.items():
+        if cmd.reset:
+            people[k].pop("beforeMerge", None)
+        else:
+            people[k].setdefault("beforeMerge", previous)
     for bus in cmd.down:
         d["seats"][bus] = 0
         d["status"][bus] = "In maintenance"
@@ -333,7 +339,7 @@ def adopt(d, cmd):
         d["usual"][k] = s["time"]
     d["version"] += 1
     buses = sum(len(r) > 2 for r in cmd.plan)
-    d["replanned"] = dict(at=at, reason="schedule applied by admin", buses=buses, window=WINDOW)
+    d["replanned"] = dict(at=at, reason="optimization reset" if cmd.reset else "schedule applied by admin", buses=buses, window=WINDOW)
     d["audit"].insert(
         0, dict(text=f"Schedule applied by admin · {buses} buses · all portals updated", at=at)
     )
@@ -517,6 +523,7 @@ def view(d, role, i):
         return dict(
             base,
             pupils=list(d["pupils"].values()),
+            originalStops=d.get("originalStops"),
             stops=list(d["stops"].values()),
             gps=d["gps"],
             drivers=d["drivers"],
@@ -599,6 +606,7 @@ def start(body: Roster, school: dict | None = Depends(authorized_school)):
             date=service_day(),
             pupils=pupils,
             stops=stops,
+            originalStops=list(stops.values()),
             seats=body.seats, reserve=body.reserve,
             mileage=body.mileage,
             drivers=body.drivers,
@@ -736,6 +744,7 @@ def act(cmd: Command, x_dispatch: str = Header(), school: dict | None = Depends(
                     p[field] = req["stop"]
                     p[field + "Time"] = req["preferred"]
                     if field == "stop":
+                        p.pop("beforeMerge", None)
                         d["published"] = False
                         d["version"] += 1
                         replan(d, "pickup changed")

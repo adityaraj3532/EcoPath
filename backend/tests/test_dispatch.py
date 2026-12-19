@@ -289,6 +289,16 @@ def test_adopt_applied_schedule():
     assert "· 1 rider ·" in read(driver).json()["notice"]["text"]
 
 
+    # Undo a combined pickup without restoring attendance or losing advance leave.
+    assert post(parent, "cancel", pickup_date="2099-01-03", status="Absent").is_success
+    assert read(parent).json()["child"]["beforeMerge"] == 2
+    assert post(key, "adopt", reset=True, moves=[[2, 2]], version=ver(key), plan=plan).is_success
+    child = read(parent).json()["child"]
+    assert child["stop"] == 2 and "beforeMerge" not in child
+    assert child["status"] == "Absent" and child["leaves"]["2099-01-03"] == "Parent"
+    assert read(key).json()["replanned"]["reason"] == "optimization reset"
+
+
 def test_gps_auto_completion(monkeypatch):
     roster = dict(seats=[2] + [0] * 9, drivers=["Driver"] * 10,
                   pupils=[dict(id=1, name="A", grade="1", stop=0)],

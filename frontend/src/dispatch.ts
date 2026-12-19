@@ -18,6 +18,7 @@ export type Child = Omit<Records["pupils"][number], "archived"> & {
   events: { text: string; at: number }[];
   drop?: number;
   custom_drop?: boolean;
+  beforeMerge?: number;
   last_review?: { text: string; date: string };
   stopTime?: string;
   dropTime?: string;
@@ -66,6 +67,7 @@ export type RouteStop = Stop & {
   boarded: number;
 };
 export type State = {
+  originalStops?: Stop[];
   schoolMode?: boolean;
   role: Role;
   trips: string[];
@@ -152,6 +154,7 @@ export type Action = {
   bus_status?: BusStatus;
   departs?: string;
   /** adopt: pupils moved to a combined stop, buses parked for maintenance. */
+  reset?: boolean;
   moves?: [number, number][];
   down?: number[];
 };
@@ -402,6 +405,7 @@ export async function start(data: Records) {
       events: [],
     })),
     stops: data.stops,
+    originalStops: structuredClone(data.stops),
     version: 0,
     trips: Array(10).fill("Ready"),
     delays: Array(10).fill(0),
@@ -572,6 +576,8 @@ export async function dispatch(key: string, c?: Action): Promise<State> {
         for (const [k, stop] of c.moves ?? []) {
           const p = d.pupils.find((q) => q.id === k);
           if (p) {
+            if (c.reset) delete p.beforeMerge;
+            else p.beforeMerge ??= p.stop;
             if (!p.custom_drop && p.drop === p.stop) p.drop = stop;
             p.stop = stop;
           }
@@ -640,7 +646,7 @@ export async function dispatch(key: string, c?: Action): Promise<State> {
         d.version++;
         d.replanned = {
           at,
-          reason: "schedule applied by admin",
+          reason: c.reset ? "optimization reset" : "schedule applied by admin",
           buses,
           window: WINDOW,
         };
@@ -704,6 +710,7 @@ export async function dispatch(key: string, c?: Action): Promise<State> {
             throw Error("No available seats for that stop.");
           child[field === "stop" ? "stopTime" : "dropTime"] = req.preferred;
           if (req.target === "pickup") {
+            delete child.beforeMerge;
             child.stop = req.stop;
             d.version++;
             d.published = false;
