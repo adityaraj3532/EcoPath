@@ -262,6 +262,7 @@ function Driver({ s, act, token }: { s: State; act: Act; token: string }) {
     [msg, M] = useState("");
   useEffect(() => {
     if (!sharing || s.metrics.trip !== "Active") return;
+    M("Waiting for an accurate GPS signal…");
     if (!navigator.geolocation) {
       M("GPS needs HTTPS and browser permission.");
       toggle(false);
@@ -294,14 +295,15 @@ function Driver({ s, act, token }: { s: State; act: Act; token: string }) {
               );
             else await dispatch(token, { action: "stop" });
           } catch (e) {
-            M(String(e));
-            toggle(false);
+            if (active) M("GPS update failed. Retrying… " + String(e));
           }
         },
-        () => {
+        (error) => {
           if (!active) return;
-          M("GPS unavailable. Check location permission and HTTPS.");
-          toggle(false);
+          if (error.code === 1) {
+            M("Location blocked. Allow location in your browser and tap Share bus GPS.");
+            toggle(false);
+          } else M("Waiting for GPS. Retrying automatically…");
         },
         { enableHighAccuracy: true, timeout: 9500, maximumAge: 0 },
       );
@@ -347,17 +349,22 @@ function Driver({ s, act, token }: { s: State; act: Act; token: string }) {
               <strong>Driver route schedule</strong>
               <p>
                 {active
-                  ? "GPS marks the next mapped stop after two accurate readings within 50 m. Mark manually if needed. Confirm boarding separately."
+                  ? "Stops complete automatically after two accurate GPS readings within 50 m. Confirm boarding separately."
                   : s.metrics.trip === "Completed"
                     ? "Trip completed."
-                    : "Start the trip to mark stops complete."}
+                    : "Start trip requests GPS access. Keep this page open on the bus. Stops complete automatically."}
               </p>
             </div>
+            {s.metrics.trip === "Ready" && !offline && (
+              <small>Starting shares the bus location with dispatch and assigned families.</small>
+            )}
             {s.metrics.trip === "Ready" && (
               <button
                 className="action"
                 disabled={!s.published || !s.pupils.length}
-                onClick={() => act({ action: "begin" })}
+                onClick={async () => {
+                  if (await act({ action: "begin" })) toggle(true);
+                }}
               >
                 Start trip
               </button>
@@ -374,7 +381,7 @@ function Driver({ s, act, token }: { s: State; act: Act; token: string }) {
                   }
                 />
                 {!simulating && (
-                  <button className="action" onClick={() => toggle(!sharing)}>
+                  <button className="action" onClick={() => { toggle(!sharing); M(""); }}>
                     {sharing ? "Stop sharing" : "Share bus GPS"}
                   </button>
                 )}
@@ -400,18 +407,11 @@ function Driver({ s, act, token }: { s: State; act: Act; token: string }) {
                     {o.waiting} waiting
                   </span>
                 </div>
-                <button
-                  disabled={!active}
-                  onClick={() =>
-                    act({
-                      action: "stopdone",
-                      stop: o.id,
-                      status: o.done ? "Awaiting" : "Completed",
-                    })
-                  }
-                >
-                  {o.done ? "Completed ✓" : "Mark complete"}
-                </button>
+                <small className="stopProgress">
+                  {o.done ? "Completed ✓" : !active ? "Scheduled"
+                    : i !== s.route.findIndex(stop => !stop.done) ? "Upcoming"
+                    : simulating ? "Next · Demo" : sharing ? "Next · GPS" : "GPS paused"}
+                </small>
               </div>
             ))}
             {!s.route.length && <p>No stops on this route yet.</p>}
@@ -434,7 +434,7 @@ function Driver({ s, act, token }: { s: State; act: Act; token: string }) {
           <button
             disabled={!active || simulating}
             className="action"
-            onClick={() => toggle(!sharing)}
+            onClick={() => { toggle(!sharing); M(""); }}
           >
             {sharing ? "Stop sharing" : "Share bus GPS"}
           </button>

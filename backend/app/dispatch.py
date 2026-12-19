@@ -69,7 +69,6 @@ class Command(Model):
         "report",
         "cancel",
         "busstatus",
-        "stopdone",
         "adopt",
     ]
     role: Literal["student", "parent", "driver"] = "parent"
@@ -425,7 +424,7 @@ def route_stops(d, bus):
     return sorted(stops, key=lambda s: s["time"])
 
 
-def detect_arrival(d, bus, fix, group):
+def detect_arrival(d, bus, fix, group, demo_stop):
     """Require two consecutive accurate fixes at the next scheduled pickup."""
     stop = next((s for s in route_stops(d, bus) if s["id"] not in d["done"][bus]), None)
     if not stop or stop["id"] not in roads["ids"]:
@@ -438,15 +437,19 @@ def detect_arrival(d, bus, fix, group):
                 and ((point["lng"] - x) * 105000) ** 2
                 + ((point["lat"] - y) * 111000) ** 2 <= 50**2)
 
-    previous = d["gps"].get(bus)
-    if not previous or not nearby(fix) or not nearby(previous):
-        return
-    if not 3000 <= fix["at"] - previous["at"] <= 15000:
-        return
+    if fix["simulated"]:
+        if demo_stop != stop["id"] or (fix["lng"], fix["lat"]) != (x, y):
+            return
+    else:
+        previous = d["gps"].get(bus)
+        if not previous or not nearby(fix) or not nearby(previous):
+            return
+        if not 3000 <= fix["at"] - previous["at"] <= 15000:
+            return
     d["done"][bus].append(stop["id"])
     for child in group:
         if child["stop"] == stop["id"]:
-            log(child, f"Bus {bus + 1:02} reached {stop['name']} · GPS")
+            log(child, f"Bus {bus + 1:02} reached {stop['name']} · {'Demo GPS' if fix['simulated'] else 'GPS'}")
 
 
 def bus_info(d, bus):
@@ -663,7 +666,7 @@ def act(cmd: Command, x_dispatch: str = Header(), school: dict | None = Depends(
         a = cmd.action
         allowed = {
             "admin": ["invite", "attendance", "mark", "publish", "adopt", "review", "close", "busstatus"],
-            "driver": ["gps", "stop", "ride", "begin", "end", "report", "stopdone"],
+            "driver": ["gps", "stop", "ride", "begin", "end", "report"],
             "student": ["submit"],
             "parent": ["submit", "cancel"],
         }
@@ -800,7 +803,7 @@ def act(cmd: Command, x_dispatch: str = Header(), school: dict | None = Depends(
             for child in riders(d, cmd.id):
                 log(child, text)
             d["audit"].insert(0, dict(text=text, at=int(time() * 1000)))
-        if a in ("begin", "end", "report", "ride", "gps", "stopdone"):
+        if a in ("begin", "end", "report", "ride", "gps"):
             group = riders(d, i)
             if a == "begin":
                 require(
@@ -836,19 +839,6 @@ def act(cmd: Command, x_dispatch: str = Header(), school: dict | None = Depends(
                         at=int(time() * 1000),
                     ),
                 )
-        if a == "stopdone":
-            stop = next((s for s in route_stops(d, i) if s["id"] == cmd.stop), None)
-            require(stop, "Stop is not on this bus route.")
-            done = d["done"][i]
-            if cmd.status == "Completed":
-                require(cmd.stop not in done, "Stop already completed.")
-                done.append(cmd.stop)
-                for child in group:
-                    if child["stop"] == cmd.stop:
-                        log(child, f"Bus {i + 1:02} reached {stop['name']}")
-            else:
-                require(cmd.stop in done, "Stop is already awaiting.")
-                done.remove(cmd.stop)
         if a in ["mark", "publish"]:
             require(
                 cmd.version == d["version"],
@@ -907,7 +897,7 @@ def act(cmd: Command, x_dispatch: str = Header(), school: dict | None = Depends(
                         log(child, ("Demo · " if cmd.simulated else "") + "Bus approaching pickup · within 500 m")
             fix = dict(lat=cmd.lat, lng=cmd.lng, at=int(time() * 1000),
                                simulated=cmd.simulated, accuracy=cmd.accuracy)
-            detect_arrival(d, i, fix, group)
+            detect_arrival(d, i, fix, group, cmd.stop)
             d["gps"][i] = fix
         if a == "stop":
             d["gps"].pop(i, None)

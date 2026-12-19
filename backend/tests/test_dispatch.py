@@ -232,16 +232,18 @@ def test_bus_status_stops_and_parent_cancel(monkeypatch):
     assert post(key, "attendance", present=False, **fields).status_code == 200
     fields["version"] = read(key).json()["version"]
 
-    # Driver marks stops; only while the trip is active.
-    assert post(driver, "stopdone", stop=0, status="Completed").status_code == 409
+    # Drivers cannot manually complete or undo stops.
+    assert post(driver, "stopdone", stop=0, status="Completed").status_code == 422
     assert post(driver, "begin").status_code == 200
     assert post(key, "attendance", present=True, **fields).status_code == 409
     assert read(key).json()["fleet"][0]["status"] == "On route"
-    assert post(driver, "stopdone", stop=1, status="Completed").status_code == 409
-    assert post(driver, "stopdone", stop=0, status="Completed").status_code == 200
-    assert read(parent).json()["route"][0]["done"]
-    assert post(driver, "stopdone", stop=0, status="Awaiting").status_code == 200
+    assert post(driver, "stopdone", stop=0, status="Completed").status_code == 422
+    x, y = dispatch.roads["points"][1]
+    assert post(driver, "gps", simulated=True, lat=y, lng=x, stop=1).is_success
     assert not read(driver).json()["route"][0]["done"]
+    assert post(driver, "gps", simulated=True, lat=y, lng=x, stop=0).is_success
+    assert read(parent).json()["route"][0]["done"]
+    assert post(driver, "stopdone", stop=0, status="Awaiting").status_code == 422
 
     assert post(parent, "cancel", status="Absent").status_code == 409
     assert post(parent, "cancel", status="Waiting").status_code == 409

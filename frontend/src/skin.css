@@ -808,7 +808,7 @@ html[data-theme] .confirm button.on {
   font-size: 12px;
   color: var(--muted);
 }
-html[data-theme] .stoplist button {
+html[data-theme] .stoplist .stopProgress {
   padding: 7px 12px;
   border-radius: 9px;
   border: 1px solid var(--edge);
@@ -818,7 +818,7 @@ html[data-theme] .stoplist button {
   font-weight: 650;
   white-space: nowrap;
 }
-html[data-theme] .stoplist .done button {
+html[data-theme] .stoplist .done .stopProgress {
   background: var(--accent);
   border-color: var(--accent);
   color: var(--accent-ink) !important;

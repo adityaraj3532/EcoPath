@@ -489,7 +489,7 @@ export async function dispatch(key: string, c?: Action): Promise<State> {
     throw Error("Trip started");
   if (
     c &&
-    ["ride", "end", "report", "stopdone", "gps"].includes(c.action) &&
+    ["ride", "end", "report", "gps"].includes(c.action) &&
     d.trips[id] !== "Active"
   )
     throw Error("Trip inactive");
@@ -762,13 +762,7 @@ export async function dispatch(key: string, c?: Action): Promise<State> {
         };
         d.gps[id] = fix;
         const stop = routeStops(id).find((o) => !d.done[id].includes(o.id));
-        if (
-          !stop ||
-          !previous ||
-          at - previous.at < 3000 ||
-          at - previous.at > 15000
-        )
-          break;
+        if (!stop) break;
         const index = roads.ids.indexOf(stop.id);
         if (index <= 0) break;
         const [x, y] = roads.points[index];
@@ -777,12 +771,16 @@ export async function dispatch(key: string, c?: Action): Promise<State> {
           point.accuracy != null &&
           point.accuracy <= 30 &&
           Math.hypot((point.lng - x) * 105000, (point.lat - y) * 111000) <= 50;
-        if (nearby(previous) && nearby(fix)) {
+        const arrived = fix.simulated
+          ? c.stop === stop.id && fix.lng === x && fix.lat === y
+          : previous && at - previous.at >= 3000 && at - previous.at <= 15000
+            && nearby(previous) && nearby(fix);
+        if (arrived) {
           d.done[id].push(stop.id);
           group(id)
             .filter((p) => p.stop === stop.id)
             .forEach((p) =>
-              log(p, label(id) + " reached " + stop.name + " · GPS"),
+              log(p, label(id) + " reached " + stop.name + (fix.simulated ? " · Demo GPS" : " · GPS")),
             );
         }
         break;
@@ -819,17 +817,6 @@ export async function dispatch(key: string, c?: Action): Promise<State> {
           (c.departs ? " · departs " + c.departs : "");
         group(bus).forEach((p) => log(p, text));
         d.audit.unshift({ text, at });
-        break;
-      }
-      case "stopdone": {
-        const stop = routeStops(id).find((o) => o.id === c.stop);
-        if (!stop) throw Error("Stop is not on this bus route.");
-        if (c.status === "Completed") {
-          if (!d.done[id].includes(stop.id)) d.done[id].push(stop.id);
-          group(id)
-            .filter((p) => p.stop === stop.id)
-            .forEach((p) => log(p, label(id) + " reached " + stop.name));
-        } else d.done[id] = d.done[id].filter((x) => x !== stop.id);
         break;
       }
     }

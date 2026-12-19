@@ -70,20 +70,20 @@ export function startDrive(
     const mark = marks.find((m) => m.k >= k)!;
     k = Math.min(mark.k, k + step);
     try {
-      await dispatch(token, {
+      const reached = k === mark.k ? mark.stop : undefined;
+      const point = reached ? at(roads.ids.indexOf(reached.id)) : path[k];
+      const updated = await dispatch(token, {
         action: "gps",
+        stop: reached?.id,
         simulated: true,
-        lat: path[k][0],
-        lng: path[k][1],
+        lat: point[0],
+        lng: point[1],
       });
       if (!alive) return;
       if (k === mark.k) {
         if (mark.stop) {
-          await dispatch(token, {
-            action: "stopdone",
-            stop: mark.stop.id,
-            status: "Completed",
-          });
+          if (!updated.route.some(o => o.id === reached?.id && o.done))
+            throw Error("Demo paused. Check the next route stop.");
           await board(mark.stop);
           tell("Reached " + mark.stop.name + " · students boarded");
         } else {
