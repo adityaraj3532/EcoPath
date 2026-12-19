@@ -255,6 +255,11 @@ function Profile({ s, act }: { s: State; act: Act }) {
 }
 function Driver({ s, act, token }: { s: State; act: Act; token: string }) {
   const active = s.metrics.trip === "Active";
+  const navigate = useContext(NavigateCtx);
+  const waiting = s.pupils.filter(p => p.status === "Waiting").length;
+  const onboard = s.pupils.filter(p => p.status === "Boarded").length;
+  const [issue, showIssue] = useState("");
+  const [minutes, setMinutes] = useState("5");
   const [, redraw] = useState(0);
   useEffect(() => subscribe(() => redraw((n) => n + 1)), []);
   const simulating = driving(token);
@@ -464,17 +469,22 @@ function Driver({ s, act, token }: { s: State; act: Act; token: string }) {
             <>
               <form
                 className="grid gap-2"
-                onSubmit={(e) => {
+                onSubmit={async e => {
                   e.preventDefault();
+                  showIssue("");
                   const f = new FormData(e.currentTarget);
-                  act({
+                  await act({
                     action: "report",
                     note: String(f.get("event")),
                     delay: Number(f.get("minutes")),
-                  });
+                  }, showIssue);
                 }}
               >
-                <select name="event">
+                <strong>Trip update</strong>
+                <p>Posts an alert in the assigned student and parent portals.</p>
+                <select name="event" aria-label="Trip update" onChange={e => {
+                  if (e.target.value === "Service resumed") setMinutes("0");
+                }}>
                   <option>Traffic delay</option>
                   <option>Breakdown</option>
                   <option>Emergency</option>
@@ -488,26 +498,48 @@ function Driver({ s, act, token }: { s: State; act: Act; token: string }) {
                     max="120"
                     required
                     name="minutes"
-                    defaultValue="5"
+                    value={minutes}
+                    onChange={e => setMinutes(e.target.value)}
                   />
                 </label>
-                <button>Notify families</button>
+                <button className="action" type="submit">Notify families</button>
+                {s.metrics.incident && <Notice note={{
+                  ...s.metrics.incident,
+                  text: "Posted to family portals · " + s.metrics.incident.text,
+                }} />}
               </form>
+              {issue && <p role="alert">{issue}</p>}
+              {waiting + onboard > 0 && (
+                <div className="grid gap-2">
+                  <b>{waiting} waiting · {onboard} on board</b>
+                  <p>Before ending the trip, mark each student absent or confirm boarding and arrival at school.</p>
+                  <button className="underline" onClick={() => navigate("p-list")}>Review passengers</button>
+                </div>
+              )}
               <button
-                className="action"
+                className="action disabled:opacity-50"
+                disabled={waiting + onboard > 0}
                 onClick={async () => {
-                  if (await act({ action: "end" })) toggle(false);
+                  showIssue("");
+                  if (await act({ action: "end" }, showIssue)) {
+                    stopDrive(token);
+                    toggle(false);
+                  }
                 }}
               >
                 End trip
               </button>
             </>
           )}
+          {s.metrics.trip === "Completed" && <strong role="status">Trip completed · GPS stopped</strong>}
         </section>
       </Page>
       <Page id="p-list">
         <section className="panel p-5" id="p-list">
           <strong>Passenger list · {s.pupils.length}</strong>
+          {active && <button className="block underline" onClick={() => navigate("p-top")}>
+            {waiting + onboard ? "Back to overview" : "All passengers accounted for · Return to end trip"}
+          </button>}
           {!s.published ? (
             <p>Waiting for admin to publish today’s route.</p>
           ) : (
@@ -705,6 +737,7 @@ function Transport({ s, act }: { s: State; act: Act }) {
   );
 }
 /** The portal page picked in the sidebar; each section shows on its own page. */
+const NavigateCtx = createContext<(id: string) => void>(() => {});
 const PageCtx = createContext("");
 function Page({ id, children }: { id: string; children: React.ReactNode }) {
   return useContext(PageCtx) === id ? <>{children}</> : null;
@@ -809,7 +842,9 @@ function Shell({
           </div>
         </header>
         <div className="content">
-          <PageCtx.Provider value={at}>{children}</PageCtx.Provider>
+          <NavigateCtx.Provider value={id => {setAt(id); window.scrollTo({top: 0});}}>
+            <PageCtx.Provider value={at}>{children}</PageCtx.Provider>
+          </NavigateCtx.Provider>
           <footer className="footer">
             <span>© 2026 EcoPath · Smart School Mobility</span>
             <span>
@@ -887,6 +922,7 @@ export function Family({
             <Driver s={s} act={act} token={token} />
           ) : (
             <>
+              <Notice note={s.metrics.incident} />
               <Page id="p-top">
                 <Notice
                   note={s.child.events.find((e) =>

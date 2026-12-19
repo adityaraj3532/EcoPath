@@ -75,6 +75,7 @@ export type State = {
   audit: { at: number; text: string; child?: number }[];
   drop: string;
   metrics: {
+    incident?: {at: number; text: string} | null;
     capacity: number;
     available: number;
     onboard: number;
@@ -193,6 +194,7 @@ async function send(token: string, body?: object) {
 }
 // Offline mode is a single-tab rehearsal. Device GPS stays in this tab.
 type Drill = State & {
+  incidents?: Record<number, {at: number; text: string}>;
   phones: string[];
   status: string[];
   departs: string[];
@@ -316,6 +318,7 @@ function advance(d: Drill) {
   if (!changed) return;
   Object.assign(d, {
     gps: {},
+    incidents: {},
     trips: Array(10).fill("Ready"),
     delays: Array(10).fill(0),
     departs: Array(10).fill(""),
@@ -749,6 +752,8 @@ export async function dispatch(key: string, c?: Action): Promise<State> {
         break;
       case "report":
         d.delays[id] = c.delay!;
+        d.incidents ??= {};
+        d.incidents[id] = {at, text: label(id) + " · " + c.note + " · " + c.delay + " min delay"};
         group(id).forEach((p) => log(p, c.note + " · " + c.delay + " min"));
         break;
       case "gps": {
@@ -841,6 +846,7 @@ export async function dispatch(key: string, c?: Action): Promise<State> {
       available: (available -= reserved.filter((p) => p.stop === o.id).length),
     }));
   const metrics = {
+    incident: d.trips[bus] === "Active" ? d.incidents?.[bus] : null,
     capacity,
     available,
     onboard: passengers.filter((p) => p.status === "Boarded").length,

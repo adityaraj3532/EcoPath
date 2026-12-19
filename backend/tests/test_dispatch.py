@@ -309,6 +309,13 @@ def test_gps_auto_completion(monkeypatch):
     driver = post(key, "invite", role="driver", id=0).json()["token"]
     student = post(key, "invite", role="student", id=1).json()["token"]
     assert post(driver, "begin").status_code == 200
+    parent = post(key, "invite", role="parent", id=1).json()["token"]
+    assert post(driver, "report", note="Breakdown", delay=5).is_success
+    for token in (driver, student, parent):
+        assert read(token).json()["metrics"]["incident"]["text"] == "Bus 01 · Breakdown · 5 min delay"
+    assert post(driver, "end").status_code == 409
+    assert post(driver, "report", note="Service resumed", delay=0).is_success
+    assert read(parent).json()["metrics"]["delay"] == 0
     now = dispatch.time()
     monkeypatch.setattr(dispatch, "time", lambda: now)
     x, y = dispatch.roads["points"][1]
@@ -320,4 +327,9 @@ def test_gps_auto_completion(monkeypatch):
         assert read(student).json()["route"][0]["done"] is expected
     assert read(key).json()["fleet"][0]["done"] == 1
     assert read(student).json()["child"]["status"] == "Waiting"
+    assert post(driver, "ride", id=1, status="Boarded").is_success
+    assert post(driver, "end").status_code == 409
+    assert post(driver, "ride", id=1, status="Arrived at school").is_success
+    assert post(driver, "end").is_success
+    assert read(parent).json()["metrics"]["incident"] is None
     post(key, "close")

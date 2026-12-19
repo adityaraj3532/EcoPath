@@ -138,7 +138,7 @@ def advance(d):
     day = service_day()
     if d["date"] >= day:
         return
-    d.update(date=day, gps={}, trips=["Ready"] * 10, delays=[0] * 10,
+    d.update(date=day, incidents={}, gps={}, trips=["Ready"] * 10, delays=[0] * 10,
              departs=[""] * 10, done=[[] for _ in range(10)],
              planned=[[] for _ in range(10)], published=False, plan=None,
              replanned=None, version=d["version"] + 1,
@@ -463,6 +463,7 @@ def bus_info(d, bus):
         status=d["status"][bus],
         departs=d["departs"][bus],
         trip=d["trips"][bus],
+        incident=d.get("incidents", {}).get(str(bus)) if d["trips"][bus] == "Active" else None,
         delay=d["delays"][bus],
         stops=len(route_stops(d, bus)),
         done=len(d["done"][bus]),
@@ -508,6 +509,7 @@ def metrics(d, bus):
             segments.append(dict(name=stop["name"], available=cap - onboard))
     return dict(
         trip=d["trips"][bus],
+        incident=d.get("incidents", {}).get(str(bus)) if d["trips"][bus] == "Active" else None,
         delay=d["delays"][bus],
         capacity=cap,
         available=cap - len(reserved),
@@ -828,8 +830,13 @@ def act(cmd: Command, x_dispatch: str = Header(), school: dict | None = Depends(
                 for child in group:
                     log(child, "Trip completed · GPS stopped")
             if a == "report":
-                require(cmd.note)
+                require(cmd.note in ("Traffic delay", "Breakdown", "Emergency", "Service resumed"),
+                        "Choose a trip update.")
                 d["delays"][i] = cmd.delay
+                d.setdefault("incidents", {})[str(i)] = dict(
+                    text=f"Bus {i+1:02} · {cmd.note} · {cmd.delay} min delay",
+                    at=int(time() * 1000),
+                )
                 for child in group:
                     log(child, f"{cmd.note} · {cmd.delay} min delay")
                 d["audit"].insert(
